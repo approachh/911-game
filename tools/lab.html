@@ -1,0 +1,9 @@
+<body style="margin:0"><button id="go" disabled></button><div id="stage"></div><style>canvas{width:100vw;height:100vh;display:block}</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="js/engine.js"></script><script src="js/people.js"></script>
+<script>(async()=>{const d=await getPeople();peopleInit(d);size();scene.fog.density=0;scene.add(new T.HemisphereLight(0xffffff,0x443322,.55));const s=new T.SpotLight(0xffffff,2.2,20,.7,.6,1);s.position.set(1.5,2.6,4);s.castShadow=true;s.shadow.mapSize.set(1024,1024);s.shadow.bias=-.0006;scene.add(s);
+const fl=new T.Mesh(new T.PlaneGeometry(12,12),M.floor);fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;scene.add(fl);const w=new T.Mesh(new T.PlaneGeometry(8,2.7),M.corr);w.position.set(0,1.35,-1.5);w.receiveShadow=true;scene.add(w);
+window.H=[];const K=['hale','hall','gun1','gun2','cop','neighbor'];K.forEach((k,i)=>{const h=new Human(k);h.x=(i-2.5)*.95;H.push(h)});
+const guns=[];window.pose=(mode,t=0)=>{H.forEach((h,i)=>{h.mvz=mode==='walk'?1.4:mode==='run'?3.4:0;h.crouch=mode==='crouch'?1:0;for(let k=0;k<24;k++)h.update(1/60*(1+i*.1));h.z=0;
+ if(mode==='aim'||mode==='crouch'){const g=guns[i]||(guns[i]=makeGun());scene.add(g);h.twist=-.35;h.update(.001);const p=h.loc(-.05,1.48-h.crouch*.42,.52);g.position.copy(p);g.rotation.set(0,Math.PI,0);h.grip(g)}else{guns.forEach(g=>scene.remove(g));h.twist=0;h.relax('L');h.relax('R')}
+ if(mode==='die'){h.die(i%2?1:-1);while(h.dead<1)h.dying(1/60)}})};
+window.shot=(x,y,z,tx,ty,tz,f=45)=>{cam.fov=f;cam.updateProjectionMatrix();cam.position.set(x,y,z);cam.lookAt(tx,ty,tz);draw()};await texReady;window.ready=1})()</script>

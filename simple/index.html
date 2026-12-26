@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apartment 4C</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #000; font: 16px system-ui, sans-serif; color: #fff; }
+  #hint { position: fixed; left: 50%; bottom: 13%; transform: translateX(-50%); width: 88vw; text-align: center; font-size: 14px; line-height: 1.5; opacity: .85; text-shadow: 0 1px 3px #000; transition: opacity 1s; }
+  #hint.gone { opacity: 0; }
+  #prompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); font: 500 15px/1.3 "Bahnschrift", "Segoe UI", sans-serif; text-shadow: 0 1px 4px #000; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  #prompt.on { opacity: .9; }
+  #prompt b { display: inline-block; margin-right: 8px; padding: 0 7px; border: 1px solid #fff; border-radius: 3px; }
+  #talk { position: fixed; left: 50%; bottom: 13.5vh; transform: translateX(-50%); width: min(620px, 62vw); font: 400 17px/1.45 "Bahnschrift", "Segoe UI", sans-serif; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0,0,.7); }
+  #talk .line { text-align: center; font-size: 19px; }
+  #talk .line b { font-weight: 600; color: #4f93ff; margin-right: 8px; }
+  #talk .line.seen { font-style: italic; opacity: .85; }
+  #talk .ask { margin-top: 4px; padding: 5px 12px; border-left: 3px solid transparent; border-radius: 3px; background: rgba(8,10,12,.62); text-shadow: none; }
+  #talk .ask.on { border-left-color: #4f93ff; background: rgba(20,30,46,.88); }
+  #talk .ask b { display: inline-block; width: 20px; color: #4f93ff; font-weight: 600; }
+  #noted { position: fixed; right: 34px; top: 14%; font: 500 14px "Bahnschrift", "Segoe UI", sans-serif; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #noted.on { opacity: .95; }
+  #noted b { color: #4f93ff; }
+  #book { position: fixed; inset: 14% 12% 14%; display: none; grid-template-columns: 1fr 1fr; gap: 0 40px; padding: 26px 34px; overflow: auto; background: rgba(9,11,14,.93); border-top: 3px solid #4f93ff; border-radius: 4px; font: 400 15px/1.4 "Bahnschrift", "Segoe UI", sans-serif; }
+  #book.on { display: grid; }
+  #book h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+  #book h3 { margin: 14px 0 4px; font-size: 15px; font-weight: 600; color: #4f93ff; }
+  #book p { margin: 0 0 8px; }
+  #book .clash { color: #ffb45e; }
+  #book .none { opacity: .6; }
+  #where { position: fixed; left: 50%; top: 21%; transform: translateX(-50%); text-align: center; font: 400 17px/1.4 "Bahnschrift", "Segoe UI", sans-serif; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0,0,.7); opacity: 0; transition: opacity .5s; pointer-events: none; }
+  #where.on { opacity: .95; }
+  #where b { display: block; font-size: 26px; font-weight: 600; }
+  #curtain { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity .5s; pointer-events: none; }
+  #curtain.on { opacity: 1; }
+  #belt { position: fixed; left: 50%; bottom: 3.5vh; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; opacity: 0; transition: opacity .25s; font: 500 14px/1.3 "Bahnschrift", "Segoe UI", sans-serif; }
+  #belt.on { opacity: 1; }
+  #belt div { width: clamp(90px, 11vw, 150px); padding: 7px 9px; background: rgba(8,10,12,.55); border-top: 3px solid transparent; border-radius: 4px; }
+  #belt div.held { background: rgba(8,10,12,.82); border-top-color: #4f93ff; }
+  #belt b { margin-right: 6px; color: #4f93ff; }
+  #belt small { display: block; font-size: 11px; opacity: .65; }
+</style>
+</head>
+<body>
+<div id="hint" class="gone">Click to go on</div>
+<div id="prompt"><b>E</b><span></span></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="case.js"></script>
+<script src="staff.js"></script>
+<script src="flat-data.js"></script>
+<script src="places.js"></script>
+<script src="motel.js"></script>
+<script src="bar.js"></script>
+<script src="precinct.js"></script>
+<script src="flat.js"></script>
+<script src="people-data.js"></script>
+<script src="people.js"></script>
+<script src="hands-data.js"></script>
+<script src="hands.js"></script>
+<script>
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 50);
+camera.position.set(0, 1.5, 2.5);
+camera.rotation.order = 'YXZ';
+
+// Shadow edges with 4 samples instead of the usual 17 (flashlight) and 9 (lamps): a laptop's graphics cannot afford more.
+{
+  const chunk = THREE.ShaderChunk, name = 'shadowmap_pars_fragment';
+  const tap = (x, y) => `texture2DCompare( shadowMap, shadowCoord.xy + texelSize * vec2( ${x}, ${y} ), shadowCoord.z )`;
+  const side = way => `texture2DCompare( shadowMap, cubeToUV( bd3D + ${way} * texelSize.y, texelSize.y ), dp )`;
+  chunk[name] = chunk[name]
+    .replace(/shadow = \([^;]*?\) \* \( 1\.0 \/ 17\.0 \);/, `shadow = 0.25 * ( ${tap('-0.9', '-0.35')} + ${tap('0.35', '-0.9')} + ${tap('0.9', '0.35')} + ${tap('-0.35', '0.9')} );`)
+    .replace(/return \([^;]*?\) \* \( 1\.0 \/ 9\.0 \);/, `return 0.25 * ( ${side('vec3( 1.0, 1.0, 1.0 )')} + ${side('vec3( -1.0, -1.0, 1.0 )')} + ${side('vec3( -1.0, 1.0, -1.0 )')} + ${side('vec3( 1.0, -1.0, -1.0 )')} );`);
+}
+const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+// The room is drawn to a texture, often smaller than the window (see "pace"), then bent and dirtied by a shader.
+// stencilBuffer: not used itself, but with it depth has 24 bits instead of 16; with 16 close surfaces flicker.
+const target = new THREE.WebGLRenderTarget(innerWidth, innerHeight, {
+  stencilBuffer: true,
+  // Finer steps of brightness: the lens brightens the dark a lot, and with ordinary 8 bits that shows as bands.
+  type: renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType
+});
+const lens = new THREE.ShaderMaterial({
+  uniforms: { picture: { value: target.texture }, aspect: { value: innerWidth / innerHeight }, time: { value: 0 }, exposure: { value: 1.7 }, bright: { value: 1 }, reading: { value: 0 },
+    stamp: { value: null }, pixel: { value: new THREE.Vector2() }, dot4: { value: new THREE.Vector3() }, plain: { value: 0 }, texel: { value: new THREE.Vector2(1, 1) } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D picture, stamp; uniform vec2 pixel, texel; uniform vec3 dot4; uniform float aspect, time, exposure, bright, plain, reading; varying vec2 vUv;
+    float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    vec2 bend(vec2 p, float k) {                       // gentle wide-angle lens
+      vec2 q = p * (1.0 + k * dot(p, p)) / (1.0 + k * (aspect * aspect + 1.0));
+      return q / vec2(aspect, 1.0) * 0.5 + 0.5;
+    }
+    vec3 seen(vec3 c) { return plain > 0.5 ? min(c * bright, 1.0) : vec3(1.0) - exp(-c * exposure * bright); }      // opens up in the dark
+    vec3 at(vec2 uv) { return seen(texture2D(picture, uv).rgb); }
+    float light(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+    void main() {
+      vec2 p = (vUv * 2.0 - 1.0) * vec2(aspect, 1.0);
+      float corner = aspect * aspect + 1.0;
+      vec2 uv = plain > 0.5 ? vUv : bend(p, 0.100 * (1.0 - reading));                    // reading: bent over the laptop, the camera's faults step back
+      // Smooth edges (after FXAA): find which way an edge runs from the four corners and blend along it.
+      vec3 mid = at(uv), a = at(uv + texel * vec2(-1.0, 1.0)), b = at(uv + texel), d = at(uv - texel), e = at(uv + texel * vec2(1.0, -1.0));
+      float nw = light(a), ne = light(b), sw = light(d), se = light(e), m = light(mid);
+      float low = min(m, min(min(nw, ne), min(sw, se))), high = max(m, max(max(nw, ne), max(sw, se)));
+      vec2 along = vec2(nw + ne - sw - se, nw + sw - ne - se);
+      float edge = smoothstep(0.04, 0.12, high - low);
+      along = clamp(along / (min(abs(along.x), abs(along.y)) + max((nw + ne + sw + se) * 0.03, 0.008)), -8.0, 8.0) * texel;
+      vec3 c = mid;
+      if (edge > 0.0) {
+        vec3 close = 0.5 * (at(uv + along * 0.17) + at(uv - along * 0.17));
+        vec3 wide = 0.5 * close + 0.25 * (at(uv + along * 0.5) + at(uv - along * 0.5));
+        float l = light(wide);
+        c = mix(mid, l < low || l > high ? close : wide, edge);       // too far: it reached something else
+      }
+      // Fine detail a little crisper, away from the edges just smoothed.
+      c = clamp(c + (mid - 0.25 * (a + b + d + e)) * 0.35 * (1.0 - edge), 0.0, 1.0);
+      if (plain > 0.5) { gl_FragColor = vec4(c, 1.0); return; }                                     // bodycam off
+      c.r += (at(bend(p, 0.102)).r - mid.r) * (1.0 - reading);             // colours part slightly towards the corners
+      c.b += (at(bend(p, 0.098)).b - mid.b) * (1.0 - reading);
+      c = clamp(c, 0.0, 1.0);
+      c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 0.82);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.25);
+      // What the camera prints, burned into the video: soft like the rest of it, and under the same noise.
+      // The label picture holds two strips, for the top and the bottom of the screen.
+      if (abs(vUv.y - 0.5) > 0.37) {
+        vec2 s = vec2(vUv.x, vUv.y > 0.5 ? 0.5 + (vUv.y - 0.87) / 0.26 : vUv.y / 0.26);
+        vec2 o = pixel * vec2(0.5, 0.5 / 0.26);
+        vec4 ink = 0.25 * (texture2D(stamp, s + o) + texture2D(stamp, s - o) + texture2D(stamp, s + vec2(o.x, -o.y)) + texture2D(stamp, s + vec2(-o.x, o.y)));
+        if (dot4.z > 0.0 && distance(vUv / pixel, dot4.xy) < dot4.z) ink.a = 0.0;    // the red dot blinks: hidden here
+        c = mix(c, ink.rgb / max(ink.a, 0.001), ink.a * 0.92 * (1.0 - reading));
+      }
+      c += (rnd(floor(gl_FragCoord.xy / 1.5) + fract(time) * 91.7) - 0.5) * (0.036 + 0.011 * (exposure - 1.7)) * (1.0 - 0.75 * reading);   // sensor noise
+      c *= 1.0 - 0.45 * smoothstep(0.35, 1.0, dot(p, p) / corner);                  // soft dark corners
+      gl_FragColor = vec4(c, 1.0);
+    }`
+});
+const screen = new THREE.Scene();
+screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), lens));
+const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+let bodycam = true;
+
+// The camera's own markings: recording, time and serial number, the officer, battery.
+const label = document.createElement('canvas');
+const labelPicture = new THREE.CanvasTexture(label);
+labelPicture.minFilter = THREE.LinearFilter;
+labelPicture.generateMipmaps = false;
+labelPicture.premultiplyAlpha = true;                     // so the soft edges do not turn dark
+lens.uniforms.stamp.value = labelPicture;
+const fixedPart = document.createElement('canvas');            // the part that never changes, drawn once
+let printed = '', drawn = '';
+const two = v => String(Math.floor(v)).padStart(2, '0');
+function printLabel(when, seconds) {
+  const w = innerWidth, h = innerHeight, strip = Math.round(h * 0.13), charge = Math.max(5, 76 - Math.floor(seconds / 180));
+  const u = Math.max(0.85, h / 720), left = 34 * u, right = w - 34 * u, top = 42 * u, bottom = strip * 2 - 50 * u, edge = right - 40 * u;
+  lens.uniforms.dot4.value.set(left + 7 * u, h - (top - 6 * u), seconds % 1.6 < 1 ? 0 : 14 * u);
+  const state = [when, w, h].join();
+  if (state === printed) return;                          // redrawn only when something on it changes
+  printed = state;
+  if (label.width !== w || label.height !== strip * 2) {
+    label.width = fixedPart.width = w;
+    label.height = fixedPart.height = strip * 2;
+    labelPicture.dispose();
+  }
+  const white = '#eef0ec', soft = '#d3d6d2', blue = '#4f93ff';
+  let g;
+  function pen(canvas) {
+    g = canvas.getContext('2d');
+    g.shadowColor = 'transparent';
+    g.clearRect(0, 0, w, strip * 2);
+    if (canvas === label) g.drawImage(fixedPart, 0, 0);
+    g.textBaseline = 'alphabetic';
+    g.shadowColor = 'rgba(0,0,0,.85)';                    // a soft shadow keeps it readable on a bright wall
+    g.shadowBlur = 5 * u;
+    g.shadowOffsetY = 1 * u;
+  }
+  function write(text, x, y, size, align = 'left', color = '#eef0ec', weight = 400) {
+    g.font = `${weight} ${size * u}px Bahnschrift, "Roboto Condensed", "Arial Narrow", Arial, sans-serif`;
+    g.textAlign = align;
+    g.fillStyle = color;
+    for (let i = 0; i < 3; i++) g.fillText(text, x, y);   // each pass deepens the shadow
+    return g.measureText(text).width;
+  }
+  const look = [w, h, charge].join();
+  if (look !== drawn) {
+    drawn = look;
+    pen(fixedPart);
+    drawStill();
+  }
+  pen(label);
+  g.font = `400 ${19 * u}px Bahnschrift, "Roboto Condensed", "Arial Narrow", Arial, sans-serif`;
+  write(`${two(seconds / 3600)}:${two(seconds / 60 % 60)}:${two(seconds % 60)}`, left + 32 * u + g.measureText('REC').width, top, 19);
+  write(when, edge, top, 19, 'right');
+  labelPicture.needsUpdate = true;
+
+  function drawStill() {
+    // Top left: recording
+    g.fillStyle = '#ff3a2e';
+    g.beginPath();
+    g.arc(left + 7 * u, top - 6 * u, 6.5 * u, 0, 7);
+    g.fill();
+    write('REC', left + 22 * u, top, 19);
+    write('1080P 30  ·  MIC ON  ·  EVT 26-1222-0417', left, top + 21 * u, 13, 'left', soft);
+
+    // Top right: time, camera, badge
+    write('PATROL CAM 4  ·  SN X4C170922', edge, top + 21 * u, 13, 'right', soft);
+    g.save();
+    g.translate(right - 26 * u, top - 17 * u);
+    g.scale(1.6 * u, 1.6 * u);
+    const shield = new Path2D('M8 0 16 3v8c0 6-4 9-8 11C4 20 0 17 0 11V3z');
+    g.fillStyle = blue;
+    g.fill(shield);
+    g.shadowColor = 'transparent';
+    g.fillStyle = '#ffffff';
+    g.font = '700 8px Bahnschrift, Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('4C', 8, 13.5);
+    g.restore();
+
+    // Bottom left: the officer
+    g.fillStyle = blue;
+    g.fillRect(left, bottom - 15 * u, 3 * u, 38 * u);
+    const name = write('SGT. R. HALE', left + 13 * u, bottom, 19);
+    write('#2291', left + 23 * u + name, bottom, 19, 'left', blue);
+    write('PATROL DIV.  ·  UNIT 4-17  ·  SHIFT SERGEANT', left + 13 * u, bottom + 21 * u, 13, 'left', soft);
+
+    // Bottom right: battery, one per cent every three minutes
+    const wide = write(`${charge}%`, right, bottom, 19, 'right');
+    const x = right - wide - 46 * u, y = bottom - 14.5 * u;
+    g.strokeStyle = white;
+    g.lineWidth = 1.4 * u;
+    g.strokeRect(x, y, 31 * u, 15 * u);
+    g.fillStyle = white;
+    g.fillRect(x + 32 * u, y + 4 * u, 3 * u, 7 * u);
+    g.fillStyle = charge > 20 ? white : '#ff3a2e';
+    g.fillRect(x + 3 * u, y + 3 * u, 25 * u * charge / 100, 9 * u);
+    write('GPS  ·  LTE  ·  DISPATCH LINK', right, bottom + 21 * u, 13, 'right', soft);
+  }
+}
+
+function box(w, h, d, color, x, y, z, parent = scene) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color }));
+  mesh.position.set(x, y, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+// The map: walls, doors, furniture, building lights (flat.js).
+const home = buildFlat(scene), lamp = home.lamp;
+
+// Nobody is here yet. Whoever comes later goes into this group; shooting.js already knows how they fall.
+const person = new THREE.Group();
+scene.add(person);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x443322, 0.12));
+scene.children[scene.children.length - 1].name = 'ambient';
+scene.getObjectByName('ambient').intensity = 0.014;         // light from nowhere: almost none, the dark is for the flashlight
+// Flashlight: a hard hotspot, a soft spill around it and a faint beam in the dusty air.
+const torch = new THREE.SpotLight(0xfff4e0, 1, 16, 0.2, 0.6, 1);     // hotspot, casts the shadows
+torch.castShadow = true;
+torch.shadow.mapSize.set(1024, 1024);
+torch.shadow.bias = -0.0005;
+torch.shadow.normalBias = 0.02;
+const spill = new THREE.SpotLight(0xe9eeff, 1, 11, 0.56, 0.35, 1);
+const halo = new THREE.SpotLight(0xfff0d0, 1, 12, 0.3, 0.3, 1);
+camera.add(torch, torch.target, spill, halo);
+spill.target = halo.target = torch.target;
+scene.add(camera);
+
+const air = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.8, 48, 1, true), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: { strength: { value: 0.05 } },
+  vertexShader: 'varying float along; varying vec3 n, eye; void main() { along = uv.y; n = normalMatrix * normal; vec4 p = modelViewMatrix * vec4(position, 1.0); eye = -p.xyz; gl_Position = projectionMatrix * p; }',
+  fragmentShader: 'uniform float strength; varying float along; varying vec3 n, eye; void main() { float soft = pow(abs(dot(normalize(n), normalize(eye))), 2.0); gl_FragColor = vec4(1.0, 0.95, 0.85, strength * soft * along * along); }'
+}));
+air.geometry.translate(0, -1.4, 0);                 // tip of the cone at the lens
+camera.add(air);
+
+// Light thrown back by whatever the beam hits: this is what shows the room when the pistol points down.
+const bounce = new THREE.PointLight(0xffffff, 0, 5, 1.4);
+scene.add(bounce);
+
+// kind: 'light' for the flashlight in the hand, 'pistol' for the small lamp under the barrel, or nothing.
+// from, along: where the beam starts and points, as the camera sees it.
+const BEAMS = {
+  light: { power: 1, hot: 0.2, halo: 0.3, spill: 0.56 },
+  pistol: { power: 0.4, hot: 0.15, halo: 0.23, spill: 0.4 }
+};
+let lit = true, glow = 0, glare = 0;                 // glow: light on the hands; glare: how far the camera stops down
+function beam(kind, from, along) {
+  const b = lit && BEAMS[kind], power = b ? b.power : 0;
+  torch.intensity = 1.5 * power;
+  spill.intensity = 0.5 * power;
+  halo.intensity = 0.3 * power;
+  bounce.intensity = 0;
+  bounce.distance = 5;
+  bounce.decay = 1.4;
+  air.visible = !!b;
+  glow = glare = 0;
+  if (!b) return;
+  torch.angle = b.hot;
+  halo.angle = b.halo;
+  spill.angle = b.spill;
+  for (const light of [torch, halo, spill, air]) light.position.copy(from);
+  torch.target.position.copy(from).addScaledVector(along, 3);
+  air.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), along);
+
+  const start = camera.localToWorld(from.clone()), way = along.clone().transformDirection(camera.matrixWorld);
+  feeler.set(start, way);
+  const hit = feeler.intersectObjects(solids, true)[0];
+  if (!hit) return;
+  bounce.position.copy(hit.point).addScaledVector(way, -0.25);
+  bounce.color.copy(hit.object.material.color).lerp(new THREE.Color(1, 0.93, 0.82), 0.6);
+  bounce.intensity = 1.1 * power / (1 + hit.distance * 0.7);
+  glow = power * (0.35 + 0.65 * Math.max(0, -along.z));
+  // A bright spot ahead stops the camera down even when the lamp is weak, so a weak lamp stays weak on screen.
+  glare = 0.35 * power + 0.65 * Math.max(0, -along.z) ** 2;
+}
+
+// Pistol held in two gloved hands (hands.js).
+const gun = buildGun();
+const fill = new THREE.PointLight(0xfff0e4, 1.5, 1);   // faint light that only reaches the hands
+fill.position.set(-0.22, 0.3, -0.25);
+camera.add(fill);
+fill.layers.set(1);
+camera.add(gun);
+const ready = new THREE.Vector3(0.095, -0.115, -0.45), aimed = new THREE.Vector3(0, -SIGHT, -0.42);
+gun.position.copy(ready);
+const lowered = new THREE.Vector3(...LOWERED.at);
+const handParts = [];
+gun.traverse(o => { if (o.morphTargetInfluences) handParts.push(o); });
+let lowReady = true, low = 1, nearness = 0;
+let aiming = false, lagX = 0, lagY = 0, aim = 0;   // aim: 0 at ease, 1 on the sights
+addEventListener('mousedown', e => { if (e.button === 2 && belt.pistol && !shooting.busy) aiming = true; });
+addEventListener('mouseup', e => { if (e.button === 2) aiming = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+
+const keys = {};
+// V: body camera or plain view. Works everywhere, also in the car, in a talk and at the laptop.
+addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && laptop.signed) laptop.flipView(); }, true);
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.repeat) return;
+  if (e.code === 'KeyF' && belt.item) lit = !lit;
+  if (e.code === 'KeyQ' && belt.pistol) lowReady = !lowReady;
+  if (e.code === 'KeyE' && target4E) target4E.use(body);
+});
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+// The mouse is asked for raw movement: with Windows' own pointer acceleration browsers sometimes report huge false moves.
+function takeMouse() {
+  const it = renderer.domElement;
+  if (document.pointerLockElement === it) return;           // a click while playing is a shot, not a new request
+  const asked = it.requestPointerLock({ unadjustedMovement: true });
+  if (asked && asked.catch) asked.catch(e => { if (e.name === 'NotSupportedError') it.requestPointerLock(); });
+}
+renderer.domElement.addEventListener('click', takeMouse);
+
+// False moves that still get through: one event many times bigger than the one before it, sometimes with a second one back.
+const mouse = { last: 0, x: 0, y: 0 };
+function falseMove(x, y) {
+  const size = Math.hypot(x, y), limit = 160 * Math.max(1, Math.min(3, pace.frame / 17));   // slow frames gather more movement
+  const back = x * mouse.x + y * mouse.y < 0;               // the opposite way to the move just thrown out
+  if (size > limit && (size > mouse.last * 5 || back)) {
+    Object.assign(mouse, { last: size / 3, x, y });         // a real fast turn goes on, and passes from the next event
+    return true;
+  }
+  Object.assign(mouse, { last: size, x: 0, y: 0 });
+  return false;
+}
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === renderer.domElement;
+  if (!locked) aiming = false;
+  document.getElementById('hint').classList.toggle('gone', locked);
+  if (locked && START === 'flat') home.ride();
+});
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== renderer.domElement || falseMove(e.movementX, e.movementY)) return;
+  if (laptop.open) return laptop.move(e.movementX, e.movementY);
+  if (desk.busy) return;
+  if (car.active) return car.turn(e.movementX * laptop.mouse, e.movementY * laptop.mouse);
+  // The gun trails behind the view, as it does on a real chest camera.
+  lagX = Math.max(-0.16, Math.min(0.16, lagX + e.movementX * 0.0009));
+  lagY = Math.max(-0.12, Math.min(0.12, lagY + e.movementY * 0.0009));
+  const turn = (aiming ? 0.0011 : 0.002) * laptop.mouse;                     // finer control on the sights
+  camera.rotation.y -= e.movementX * turn;
+  camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x - e.movementY * turn));
+});
+// Keeps the game smooth: the picture is drawn smaller when frames take too long, and sharper again when there is time.
+const pace = {
+  scale: 1, frame: 17, sum: 0, count: 0, calm: 0, ceiling: 1, fixed: 0,      // fixed: a sharpness chosen on the laptop, 0 for automatic
+  chosen: 0, before: 0,
+  fix(scale) { this.chosen = scale; this.ceiling = 1; if (this.before) this.before = scale || 1; else { this.fixed = scale; this.set(scale || this.scale); } },
+  // While the laptop is read the picture is sharp, whatever it costs; then it goes back to what it was.
+  read(on) {
+    if (on === !!this.before) return;
+    if (on) { this.before = this.scale; this.fixed = 1; this.set(1); return; }
+    const back = this.before;
+    this.before = 0;
+    this.fixed = this.chosen;
+    this.set(back);
+  },
+  update(ms) {
+    if (this.before) { this.sum = this.count = 0; this.frame += (ms - this.frame) * 0.2; return; }
+    if (ms > 250) { this.sum = this.count = 0; return; }    // the tab was hidden or something was loading
+    this.frame += (ms - this.frame) * 0.2;
+    this.sum += ms;
+    if (++this.count < 12 || this.sum < 500) return;
+    const mean = this.sum / this.count;
+    this.sum = this.count = 0;
+    if (mean > 20 && this.scale > 0.65) {
+      this.ceiling = this.scale - 0.05;                     // this much was too much
+      this.set(this.scale * Math.max(0.75, Math.sqrt(17 / mean)));
+      this.calm = 0;
+    } else if (mean < 17.6 && ++this.calm >= 8) {           // about four good seconds
+      this.calm = 0;
+      this.set(Math.min(this.ceiling, this.scale + 0.1));
+    }
+  },
+  set(scale) {
+    scale = this.fixed || Math.max(0.65, Math.min(1, scale));
+    if (Math.abs(scale - this.scale) < 0.02) return;
+    this.scale = scale;
+    this.resize();
+  },
+  resize() {
+    target.setSize(Math.round(innerWidth * this.scale), Math.round(innerHeight * this.scale));
+    lens.uniforms.texel.value.set(1 / target.width, 1 / target.height);
+  }
+};
+function fit() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = bodycam ? 82 : 70;
+  camera.position.y = bodycam ? 1.5 : 1.65;          // chest or eyes
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  pace.resize();
+  lens.uniforms.plain.value = bodycam ? 0 : 1;
+  lens.uniforms.aspect.value = camera.aspect;
+  lens.uniforms.pixel.value.set(1 / innerWidth, 1 / innerHeight);
+}
+addEventListener('resize', fit);
+fit();
+
+// Where the game begins: at the desk in the precinct. For trying things out: ?start=car, ?start=flat (the lift of 4C).
+const START = new URLSearchParams(location.search).get('start') || 'desk';
+const started = Date.now();
+const body = new THREE.Vector3(5.45, 0, 1.1);
+camera.rotation.y = Math.PI / 2;             // in the lift, facing its doors   // where the officer stands, without camera shake
+let walk = 0, amount = 0, time = 0;
+let target4E = null;                         // what E would use right now
+const prompt = document.getElementById('prompt');
+
+// How tight it is ahead: 0 with room for outstretched arms, 1 right up against something.
+const feeler = new THREE.Raycaster();
+const solids = [...home.blockers, person];          // rough shapes: enough for the beam and the arms
+const targets = [...home.shootable, person];         // real shapes: what bullets hit
+let ahead = 10, standing = false;            // standing: there is a person and they have not been shot down
+function crowding() {
+  camera.updateMatrixWorld();
+  feeler.set(camera.getWorldPosition(new THREE.Vector3()), camera.getWorldDirection(new THREE.Vector3()));
+  const hit = feeler.intersectObjects(solids, true)[0];
+  ahead = hit ? hit.distance : 10;
+  return 1 - THREE.MathUtils.smoothstep(ahead, 0.35, 0.85);
+}
+
+// Hands and what they hold live on layer 1 and are drawn after the world, so walls never cut into them.
+// "near" is the same scene under another name: three.js then keeps the two sets of lights apart instead of
+// setting every material up again twice a frame.
+const near = new THREE.Scene();
+near.autoUpdate = false;
+near.children = scene.children;
+function drawWorld() {
+  camera.layers.set(0);
+  renderer.render(scene, camera);
+  renderer.autoClear = false;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.clearDepth();
+  camera.layers.set(1);
+  renderer.render(near, camera);
+  camera.layers.set(0);
+  renderer.shadowMap.autoUpdate = true;
+  renderer.autoClear = true;
+}
+
+// Draws everything once, seen or not, so the graphics card has it ready and the game does not stop at the first shot
+// or the first look into a room.
+let warmed = false;
+function warm() {
+  warmed = true;
+  const was = [];
+  for (const all of [scene, car.scene]) all.traverse(o => {
+    if (o.isLight || o === camera || o.userData.keep) return;
+    was.push([o, o.visible, o.frustumCulled]);
+    o.visible = true;
+    o.frustumCulled = false;
+  });
+  renderer.setRenderTarget(target);
+  home.eachLight(drawWorld);
+  renderer.render(car.scene, car.eye);
+  renderer.setRenderTarget(null);
+  for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
+  shooting.warmed();
+}
+
+// The clock on the picture: real time, plus the minutes spent driving.
+let skipped = 0;
+const passTime = minutes => { skipped += minutes * 60000; };
+const running = () => Date.now() - started + skipped;
+const dateNow = () => new Date(Date.UTC(2026, 11, 22, 3, 7) + running()).toISOString().slice(0, 19).replace('T', '  ');
+
+// In the patrol car (car.js) nothing of the building moves or is drawn.
+function inCar(dt) {
+  const when = dateNow();
+  car.update(dt, time);
+  laptop.update(when.slice(-8, -3));
+  talk.update(dt);
+  if (sound) sound.update({ dt, walk, speed: 0, aiming: false, lowReady, lit, bodycam, item: belt.item, lift: false, lamp: lamp.on, lampDistance: 99, place: 'car', doors: {}, talking: false, bathDistance: 99, drive: car.speed });
+  if (sound && sound.play) music.update(dt, { place: 'car', talking: false, reading: talk.reading, lies: talk.lies, shots: shooting.fired });
+  printLabel(when + ' -0500', running() / 1000);
+  const exposure = lens.uniforms.exposure;
+  exposure.value += (2 - exposure.value) * Math.min(1, dt * 3);
+  if (!warmed && home.loaded && people.loaded) warm();
+  lens.uniforms.time.value = time;
+  renderer.setRenderTarget(target);
+  renderer.render(car.scene, car.eye);
+  renderer.setRenderTarget(null);
+  renderer.render(screen, flat);
+}
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  if (typeof car === "undefined") return;           // car.js, the last file, is still loading
+  const passed = clock.getDelta(), dt = Math.min(passed, 0.05);
+  pace.update(passed * 1000);
+  time += dt;
+  car.always(dt);
+  if (car.active) return inCar(dt);
+  home.update(dt, time, body);
+  const speed = aiming ? 0.9 : keys.ShiftLeft || keys.ShiftRight ? 3.4 : 1.7;
+  const forward = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  const side = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  let moved = 0;
+  if (forward || side) {
+    const a = camera.rotation.y;
+    const len = Math.hypot(forward, side);
+    const x = body.x + (-Math.sin(a) * forward + Math.cos(a) * side) / len * speed * dt;
+    const z = body.z + (-Math.cos(a) * forward - Math.sin(a) * side) / len * speed * dt;
+    const was = body.clone();
+    body.x = x;
+    body.z = z;
+    home.push(body, 0.27);
+    if (standing) {
+      const dx = body.x - person.position.x, dz = body.z - person.position.z, far = Math.hypot(dx, dz) || 1;
+      if (far < 0.55) { body.x = person.position.x + dx / far * 0.55; body.z = person.position.z + dz / far * 0.55; }
+    }
+    moved = Math.min(speed, was.distanceTo(body) / Math.max(dt, 1e-4));   // no steps while pushing against a wall
+    if (moved < speed * 0.15) moved = 0;
+  } else home.push(body, 0.27);                          // a closing door moves whoever stands in it
+  // The camera rides on the chest: it bounces and rolls with each step and with breathing.
+  amount += (moved / 1.7 - amount) * Math.min(1, dt * 8);
+  walk += moved * dt * 6.5;
+  if (!belt.pistol || shooting.busy) aiming = false;
+  aim += ((aiming ? 1 : 0) - aim) * Math.min(1, dt * 12);
+  const shake = (bodycam ? 1 : 0.25) * (1 - 0.8 * aim);
+  camera.fov = (bodycam ? 82 : 70) - aim * (bodycam ? 24 : 18);
+  camera.updateProjectionMatrix();
+  camera.position.x = body.x + Math.cos(walk / 2) * 0.02 * amount * shake;
+  camera.position.z = body.z;
+  camera.position.y = (bodycam ? 1.5 : 1.65)
+    + (Math.abs(Math.sin(walk / 2)) * 0.035 * amount + Math.sin(time * 1.6) * 0.005) * shake;
+  camera.rotation.z = Math.sin(walk / 2) * 0.018 * amount * shake;
+  camera.position.y += home.sway;
+  desk.update(dt);
+  laptop.update(dateNow().slice(-8, -3));
+
+  lagX *= Math.exp(-dt * 7);
+  lagY *= Math.exp(-dt * 7);
+  const loose = 1 - 0.93 * aim;                             // the gun settles when aimed
+  low += ((lowReady ? 1 : 0) - low) * Math.min(1, dt * 9);
+  const down = low * (1 - aim);                             // 1 lowered, 0 pointing forward
+  nearness += (crowding() - nearness) * Math.min(1, dt * 10);
+  gun.position.lerpVectors(ready, lowered, down).lerp(aimed, aim);
+  gun.position.x += Math.cos(walk / 2) * 0.0016 * amount * loose;
+  gun.position.y += (Math.sin(walk) * 0.0018 * amount + Math.sin(time * 1.6) * 0.0006) * loose;
+  gun.position.z += nearness * 0.13 * (1 - 0.5 * down);
+  for (const part of handParts) moveHand(part, down, shooting.finger);
+  // Lowered, the muzzle stays on the floor however far up the officer looks: the gun sinks out of view.
+  const look = Math.max(-0.3, camera.rotation.x);
+  const tilt = LOWERED.tilt - look;
+  gun.position.y -= Math.max(0, look) * 0.3 * down;
+  gun.rotation.set((lagY * 0.8 + 0.03) * loose + tilt * down, (lagX + 0.05) * loose + LOWERED.turn * down, lagX * 0.4 * loose + LOWERED.roll * down);
+
+  shooting.update(dt, down);
+  belt.update(dt, walk, amount, time);
+  shooting.light();
+
+  talk.update(dt);
+  target4E = talk.active || desk.busy ? null : home.lookedAt(camera.getWorldPosition(new THREE.Vector3()), camera.getWorldDirection(new THREE.Vector3()));
+  prompt.classList.toggle('on', !!target4E);
+  if (target4E) prompt.lastChild.textContent = target4E.text();
+
+  if (sound) sound.update({ dt,
+    walk, speed: moved, aiming, lowReady, lit, bodycam, item: belt.item,
+    lift: home.riding, lamp: lamp.on, lampDistance: camera.position.distanceTo(lamp.position),
+    place: home.whereIs(body), doors: home.doors, talking: talk.active,
+    bathDistance: Math.hypot(body.x - 2.3, body.z + 5.2)
+  });
+
+  if (sound && sound.play) music.update(dt, { place: home.whereIs(body), talking: talk.active, reading: talk.reading, lies: talk.lies, shots: shooting.fired });
+
+  printLabel(dateNow() + ' -0500', running() / 1000);
+
+  // The camera gets used to the dark slowly and to light quickly.
+  const wanted = desk.lean > 0.5 ? 2 : 1.7 + 2.6 * Math.max(0, 1 - glare - home.brightness(body));
+  const exposure = lens.uniforms.exposure;
+  exposure.value += (wanted - exposure.value) * Math.min(1, dt * (wanted > exposure.value ? 0.9 : 6));
+  fill.intensity = 1.5 * Math.max(0.05, glow, home.brightness(body) * 1.1) * 1.7 / exposure.value;
+
+  if (!warmed && home.loaded && people.loaded) warm();
+  lens.uniforms.time.value = time;
+  renderer.setRenderTarget(target);
+  drawWorld();
+  renderer.setRenderTarget(null);
+  renderer.render(screen, flat);
+});
+</script>
+<script src="sounds-data.js"></script>
+<script src="sounds.js"></script>
+<script src="shooting.js"></script>
+<script src="items.js"></script>
+<script src="music.js"></script>
+<script src="talk.js"></script>
+<script src="laptop.js"></script>
+<script src="car.js"></script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apartment 4C</title>
+<meta name="claude:search" content="Short first-person 3D horror game about a patrol officer on a night call. The player walks a corridor and an apartment with a flashlight, notices details, talks to the man at the door by picking lines or typing anything, and decides whether to draw a pistol. Who is behind the door changes every time. Then armed men storm the floor and it turns into a shootout with aiming, cover and a flashlight. Dark, realistic look; psychological horror, detective shooter, prototype.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@600;800&family=Golos+Text:wght@400;600&family=Marck+Script&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0a0e0d;--ink:#e6e8df;--dim:#a3aca3;--red:#c8372d;--wall:#1b2522}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Golos Text",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+h1,h2{font-family:"Sofia Sans Extra Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:.95;margin:0}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:fixed;inset:0;touch-action:none}
+#stage canvas{width:100%;height:100%;display:block;}
+#hole{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0 30vmin,#000 40vmin)}
+#fade{position:fixed;inset:0;background:#050707;opacity:0;pointer-events:none}
+#dot{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px;pointer-events:none}
+#dot circle{fill:none;stroke:#e6e8df;stroke-width:3;stroke-dasharray:88;stroke-dashoffset:88;transform:rotate(-90deg);transform-origin:center}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px #000}
+#think{position:absolute;left:50%;top:52px;transform:translateX(-50%);width:max-content;max-width:min(92%,560px);text-align:center;font-style:italic;background:#0a0e0dd9;padding:8px 16px;border-radius:4px;opacity:0;transition:opacity .3s}
+#think.on{opacity:1}
+#use{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);pointer-events:auto;background:#0a0e0dcc;border:1px solid #6d7f78;border-radius:4px;padding:8px 16px;min-height:44px;white-space:nowrap}
+#low{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(920px,calc(100% - 32px));display:flex;flex-direction:column;gap:8px}
+#log p{margin:2px 0;color:var(--dim)}#log p:last-child{color:var(--ink)}
+#log b{font-weight:600}#log .radio b{color:#8fb8c9}#log .man b{color:#d9b48a}
+#bar{height:3px}#bar i{display:block;height:100%;width:0;background:var(--red)}
+#acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:5px}
+#acts button{pointer-events:auto;background:#1b2522e6;border:1px solid #3c4a45;border-radius:4px;padding:6px 12px;min-height:42px;text-align:left}
+#acts button.hot{border-left:3px solid #d9b48a}#acts button.gun{border-left:3px solid var(--red)}#acts button.sel{background:#d8dccf;color:#101513;border-color:#d8dccf}#acts button.sel u{color:#8a4a12}#acts u{text-decoration:none;color:#d9b48a;font-weight:600;margin-right:7px}
+.touch #acts u,.touch #use u{display:none}#use u{text-decoration:none;color:#d9b48a;font-weight:600;margin-right:8px}
+#arms{position:absolute;right:18px;top:18px;text-align:right;display:grid;gap:2px}#arms b{font-weight:600}#arms span{color:var(--dim);font-size:15px}#arms u{text-decoration:none;color:#d9b48a;font-weight:600;margin-left:8px}.touch #gk{display:none}
+#goal{position:absolute;left:18px;top:18px;max-width:46%;font-weight:600;padding-left:12px;border-left:3px solid var(--red)}
+#hp{position:absolute;right:18px;top:72px;width:150px;height:5px;background:#ffffff22;transition:opacity .4s}#hp i{display:block;height:100%;background:#d8dccf}.touch #hp{top:auto;bottom:calc(100% - 52px);right:18px}
+#dot.dim rect{opacity:0}#cross{--g:8px;position:absolute;left:50%;top:50%}#cross i{position:absolute;background:#e6e8dfd9;width:2px;height:8px;margin:-4px 0 0 -1px;box-shadow:0 0 2px #000}#cross i:nth-child(1){transform:translateY(calc(-1*var(--g)))}#cross i:nth-child(2){transform:translateY(var(--g))}#cross i:nth-child(3){transform:rotate(90deg) translateY(calc(-1*var(--g)))}#cross i:nth-child(4){transform:rotate(90deg) translateY(var(--g))}
+#mark{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0;background:linear-gradient(45deg,transparent 46%,#fff 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,#fff 46% 54%,transparent 54%);-webkit-mask:radial-gradient(circle,transparent 5px,#000 6px);mask:radial-gradient(circle,transparent 5px,#000 6px)}#mark.head{filter:sepia(1) saturate(9) hue-rotate(-40deg)}
+#dir{position:absolute;left:50%;top:50%;width:260px;height:260px;margin:-130px;opacity:0;border-radius:50%;background:conic-gradient(from -22deg,#c8372d 0 44deg,transparent 44deg);-webkit-mask:radial-gradient(circle,transparent 118px,#000 119px);mask:radial-gradient(circle,transparent 118px,#000 119px)}
+#ask{display:flex;gap:8px;pointer-events:auto}#ask input{flex:1;max-width:none;height:46px;background:#0a0e0df2;border:1px solid #6d7f78;border-radius:4px;color:var(--ink);font:inherit;padding:0 14px;user-select:text;-webkit-user-select:text}#ask button{background:var(--red);border:0;border-radius:4px;padding:0 18px;font-weight:600}
+#tip{color:var(--dim);font-size:14px;min-height:20px}.touch #tip{display:none}#log .wait{animation:w 1.2s infinite alternate}@keyframes w{to{opacity:.25}}
+#free{position:absolute;left:50%;top:38%;transform:translateX(-50%);background:#0a0e0dcc;padding:8px 16px;border-radius:4px;white-space:nowrap}
+#pad{display:none}.touch #pad{display:block}
+#pad button{position:absolute;right:16px;pointer-events:auto;width:76px;height:52px;border-radius:6px;background:#1b2522cc;border:1px solid #6d7f78;font-size:14px}
+#tg{top:56px}#tf{top:114px;border-color:var(--red)!important}#ta{top:172px}#tr{top:230px}#tc{top:288px}
+#stick{position:absolute;width:110px;height:110px;margin:-55px;border:2px solid #e6e8df55;border-radius:50%}#stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:#e6e8df66}
+@media(max-width:600px){#acts{grid-template-columns:1fr;gap:4px}#acts button{padding:4px 10px;font-size:14px;min-height:36px}#log{font-size:15px}#think{top:64px;max-width:70%;left:16px;transform:none}}
+.over{position:fixed;inset:0;display:grid;place-items:safe center;padding:20px;overflow:auto;background:#0a0e0d9c;user-select:text;-webkit-user-select:text}
+.card{width:min(580px,100%)}.card h1{font-size:clamp(48px,9vw,88px)}.card h2{font-size:clamp(38px,7vw,54px)}
+.card p{margin:14px 0;max-width:60ch}.card small{display:block;font-size:14px;color:var(--dim);margin-top:14px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;font-size:15px;margin:14px 0;color:var(--dim)}.keys b{color:var(--ink);font-weight:600}
+.big{background:var(--red);border:1px solid var(--red);border-radius:4px;font-weight:600;padding:12px 24px;min-height:44px}.big:hover{background:#a82a21}
+label{display:flex;gap:12px;align-items:center;margin-top:16px;color:var(--dim);font-size:15px}input{flex:1;max-width:220px;height:44px;accent-color:var(--red)}
+.note{background:#ddd6bf;color:#23231f;font:clamp(20px,3.4vw,25px)/1.35 "Marck Script",cursive;padding:26px 28px;transform:rotate(-1.2deg);width:min(480px,100%);box-shadow:0 14px 0 -6px #0008}
+.note p{margin:0 0 5px}.note .big{font:600 16px "Golos Text",sans-serif;color:#fff;margin-top:12px}
+</style></head><body>
+<div id="stage" aria-label="First-person game view"></div>
+<div id="hole" hidden></div><div id="fade"></div>
+<svg id="dot" hidden viewBox="0 0 34 34"><circle cx="17" cy="17" r="14"/><rect x="16" y="16" width="2.5" height="2.5" fill="#e6e8df"/></svg>
+<div id="hud" hidden>
+ <div id="think" role="status"></div><div id="goal" hidden></div><div id="hp"><i></i></div><div id="cross" hidden><i></i><i></i><i></i><i></i></div><div id="mark"></div><div id="dir"></div><div id="free" hidden>Click to control the camera</div>
+ <button id="use" hidden></button>
+ <div id="arms"><b id="gs">Pistol holstered</b><span id="gk"><u>Q</u> Draw</span></div>
+ <div id="pad"><button id="tg">Draw</button><button id="tf" hidden>Fire</button><button id="ta" hidden>Aim</button><button id="tc">Crouch</button><button id="tr" hidden>Reload</button><div id="stick" hidden><i></i></div></div>
+ <div id="low"><div id="log" aria-live="polite"></div><div id="bar"><i></i></div><div id="acts"></div>
+  <form id="ask" hidden autocomplete="off"><input id="txt" maxlength="160" placeholder="Say anything to him" aria-label="Say anything to him"><button>Say it</button></form>
+  <div id="tip"></div></div>
+</div>
+<div class="over" id="start"><div class="card">
+ <h1>Apartment 4C</h1>
+ <p>December 21, 03:07. Noise complaint. An ordinary call, one of ten you get on a shift.</p>
+ <div class="keys" id="keys"><b>WASD, Shift</b><span>walk, run</span><b>Mouse</b><span>look and aim the flashlight; hold your gaze on a detail to notice it</span><b>E</b><span>interact: knock, talk, examine, open</span><b>Wheel or 1–6</b><span>pick what to say, E to say it</span><b>T</b><span>type your own words</span><b>Q</b><span>draw or holster your pistol</span><b>Right button, click</b><span>aim down the sights, fire</span><b>R, C, F</b><span>reload, crouch behind cover, flashlight</span></div>
+ <button class="big" id="go" disabled>Loading</button> <claude-share style="--claude-color:#e6e8df"></claude-share>
+ <label for="sens">Mouse speed <input id="sens" type="range" min="3" max="25" value="10"></label>
+ <small>Best with headphones. Contains gunshots and sudden sounds. When you type your own words, Claude plays the man, using your Claude usage; it asks for permission the first time.</small>
+</div></div>
+<div class="over" id="book" hidden><div class="note"><div id="pages"></div><button class="big" id="shut">Close the notebook</button></div></div>
+<div class="over" id="end" hidden><div class="card"><h2 id="et"></h2><div id="eb"></div><button class="big" id="again">Take another call</button><small>Prototype. Someone else may be behind the door next time.</small></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>if(matchMedia("(pointer:coarse)").matches)document.getElementById("keys").innerHTML="<b>Left side</b><span>drag to walk</span><b>Right side</b><span>drag to look; hold your gaze on a detail to notice it</span><b>Buttons</b><span>interact, talk, draw, aim, fire, crouch</span><b>Text box</b><span>say anything in your own words</span>"</script>
+<script src="js/engine.js"></script>
+<script src="js/people.js"></script>
+<script src="js/world.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/game.js"></script>
+<script src="js/talk.js"></script>
+<script src="js/story.js"></script>
+</body></html>
