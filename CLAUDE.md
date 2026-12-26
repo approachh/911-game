@@ -1,44 +1,59 @@
-# Apartment 4C
+# 911 (working title; the game still calls itself "Apartment 4C")
 
-First-person police horror (switched from third person in December 2026: the camera clipped in tight rooms). You are the first officer on the scene of a crime at night: a dark apartment, a body, and you never know whether whoever did it is still inside. You investigate with the pistol in hand. Built in **Godot 4.8** (GDScript), in `godot/`.
+First-person police horror for the browser, in plain JavaScript and three.js. The player is Sgt. Ryan Hale (#2291, unit 4-17), who runs the night shift of the 4th Precinct and answers to the captain. A mother and her son are missing. The player chooses where to drive, collects clues, talks to people and works out what happened.
 
-The owner writes in Russian; talk to him in Russian. The game itself is in English. He is new to game development and wants Claude to take the lead and change code freely.
+The owner writes in Russian; talk to them in Russian. The game itself is in English. They are new to game development and want Claude to take the lead and change code freely. Two people work on the project.
 
-## Direction (decided December 2026)
-- Feel like a real cop, not an action hero. Fear comes from not knowing: most rooms are empty, some aren't; a shape in a wardrobe may be a scared witness.
-- Investigation without puzzle keys: every door is open, clues tell a story and change your theory; at the end you state your conclusion and can be wrong. No Resident Evil style key hunts.
-- The pistol gets in the way of investigating: examining needs free hands (`needs_free_hands` on `Interactable`).
-- Grounded. No supernatural, ever.
-- Two kinds of missions planned: first responder (start here), later detective at a secured scene.
-- Inspirations: Resident Evil 4 (Leon, over-the-shoulder), Detroit: Become Human (Connor reading a scene).
+**The owner also plays the game: do not give away the solutions of the case in replies.** They are in `simple/case.js`.
 
 ## Run
-- Play: `godot --path godot` (Godot is installed through winget; the alias needs a new terminal).
-- Editor: `godot -e --path godot`.
-- Dev start spots: `godot --path godot -- --view=living` (see `VIEWS` in `scripts/main.gd`).
-- Check for script errors without a window: `godot --headless --path godot --quit-after 300`.
-- Sound check: `godot --headless --path godot -- --view=door --soundtest` lists loaded sounds, room zones and live players. `-- --soundtour` with `--write-movie x.avi` records steps, a door and a shot for measuring levels.
-- Door collision check: `godot --headless --path godot -- --doortest` prints whether the player can pass the front door shut and open.
-- Screenshots for review: `godot --path godot --write-movie <dir>/shot.png --fixed-fps 30 --quit-after 60 -- --view=hall` writes numbered PNG frames.
+- Open `simple/index.html` by double-clicking it. No server and no build step; three.js r128 comes from a CDN, so it needs the internet.
+- It must keep working from `file://`: no `fetch`, no ES modules. Textures, models and sounds are packed as base64 into the `*-data.js` files; only the music is played as plain files.
+- `?case=husband|brother|staged` fixes the story, which is otherwise picked at random. `?start=` picks the starting place (see `START` in `index.html`).
 
-## Layout of `godot/`
-- `scripts/autoload/`: `GameInput` (all key bindings, in code), `Events` (signal bus: thoughts, prompts, weapon and clue updates), `Sfx` (all sound: recordings by name with random variants, buses, room reverb, wall occlusion, ringing ears, heartbeat from `Sfx.tension`; a few sounds synthesised).
-- `scripts/player/`: `Player` (movement relative to camera, body turning, flashlight), `CameraRig` (first-person head: yaw on the rig, pitch on `Pitch`, bob, aim zoom), `ViewModel` (the pistol held in front of the camera; the player's own body is on render layer 2, which the camera culls, so it still casts a shadow), `Weapon` (draw, aim, fire from screen centre, reload), `Interactor` (E on what the crosshair covers).
-- `scripts/characters/mannequin.gd`: stand-in body of primitives with simple limb swing. To be replaced by a rigged, animated character.
-- `scripts/world/atmosphere.gd`: created by `main.gd`. Starts the steady sounds at the level's `SoundSpots`, the building bed (rain, traffic), lightning with thunder, creaks and knocks in rooms the player is not in, a far siren, and sets `Sfx.tension`.
-- `assets/sounds/`: CC0 recordings from OpenGameArt, cut and normalised by `tools/fetch_sounds.py` (raw downloads in `incoming/sounds_raw/`, which has a `.gdignore`). `shot_1..5` is a Walther PPQ. Files named `name_N` are variants of `name`.
-- `scripts/world/`: `Interactable` (base, layer 3), `Clue`, `Door`, `Impacts` (bullet holes), flicker light.
-- `scenes/world/apartment.tscn`: the apartment, corridor and crime scene. **Generated** by `tools/make_level.py` (run `python godot/tools/make_level.py`); while the layout is still changing, edit the script, not the .tscn. Walls are one CSGCombiner3D (solid block with rooms subtracted); floors, ceilings, trim, glass and rain are separate nodes; furniture is Poly Haven models, each in a StaticBody3D with a box collider sized from the glTF bounds.
-- `assets/`: Poly Haven models and 2k textures, downloaded by `tools/fetch_polyhaven.py` (lists of assets at the top; checksums verified, re-run safe). Poly Haven models face +Z; `steel_frame_shelves_01` needs scale 0.1. `service_pistol` holds two variants plus magazines; the mannequin keeps variant A.
-- Physics layers: 1 world, 2 player, 3 interact, 4 sound (room zones: floor surface in metadata `surface`, reverb bus per room). Render layer 2: the player's body.
-- Layout: rooms, doorways and windows in `make_level.py` are scaled by `S` (1.25) through `scaled()`/`opening()`; furniture, clues and lights are placed in final coordinates. Doorways are 1.0 m wide.
-- Doors: the leaf is an AnimatableBody3D rotated directly. Rotating a parent node does not move its collision, which once left every door physically shut.
+## Working together
+- Pull before starting, make small commits, push when the owner asks. Avoid two people changing the same file at once.
+- Never edit a `*-data.js` file by hand, and never merge one: change the source files and run the script that packs it.
+- The repository is public: no passwords, keys or personal details in it.
 
-## Old browser version
-The repo root still holds the first version: a first-person browser game in plain JavaScript and three.js (`index.html`, `js/`, `data/`, `tools/`), about a noise complaint at the door of 4C with three possible men behind it (`tenant`, `hostage`, `killer`). The owner liked the door conversation (including free typed text answered by Claude). It may be mined for ideas; it is no longer developed. Run it with `python -m http.server 8000` in the root.
+## Direction
+- Grounded. No supernatural, ever. Fear comes from not knowing.
+- No puzzle keys. Clues change your theory, people may lie, and the conclusion can be wrong. Actions must have consequences.
+- "Realistic" means convincing and full of detail, not documentary-exact. Do not remove details because real equipment lacks them.
+- Every menu and setting is a page on the officer's laptop (`laptop.js`). No classic menus or overlay screens. One exception: V switches body camera and plain view anywhere.
+- Sound: real recordings, not synthesised effects. The owner has rejected background hum, loud dripping, "scary reveal" sounds and cloth rustle.
+- Pistol lowered points at the floor, held in both hands, close to the body. The hands took many rounds to get right; do not change them without being asked.
 
-## Ideas for later
-Rigged characters with real animations (Mixamo or similar), a hidden suspect with AI, the door conversation as a mission opening, a conclusion screen with a Detroit-style flowchart, rain and real sounds, detective missions.
+## Files in `simple/`
+- `index.html`: page, HUD, body camera effect, movement, main loop, adaptive resolution (`pace`).
+- `case.js`: which story is true, clues, neighbours and what they say. `staff.js`: what the people of the precinct say.
+- `talk.js`: conversations, examining things, notebook.
+- `flat.js`: the building and flat 4C, and the shared building pieces (`kit`). `places.js`: pieces shared by the other places.
+- `motel.js`, `bar.js`, `precinct.js`: places in the same scene, far apart at x = 100, 200, 300.
+- `car.js`: the patrol car, a scene of its own. `laptop.js`: the laptop, shown on the desk and in the car.
+- `people.js`: skeletons, poses, gaze, speech movement. `hands.js`: pistol and gloved hands. `items.js`: pistol or flashlight in hand. `shooting.js`: firing, reloading, hits.
+- `sounds.js`, `music.js`: sound and the four songs. Origins and licences: `sounds/SOURCES.md`.
+
+## Packing assets (run from the project root)
+- `python simple/bake_flat.py`: textures from `data/` into `flat-data.js`.
+- `python simple/bake_people.py`: `data/people.json` and `data/staff.json` into `people-data.js`.
+- `python simple/bake_hands.py`: the hand model in `simple/source/` into `hands-data.js`.
+- `python simple/bake_sounds.py`: `simple/sounds/*.ogg` into `sounds-data.js`. Add every new sound to `SOURCES.md`.
+- `tools/build_staff.py` builds the precinct's people from MakeHuman data; what it needs is written at its top.
+
+## Speed
+The owner's computer has integrated Intel graphics.
+- Exactly three building point lights burn at once, chosen per place.
+- Static meshes are merged by material and map part. A mesh that moves or changes needs `userData.keep`.
+- Standard materials that differ only in colour are merged; a transparent one needs a roughness no other material has.
+- Shadows are not redrawn every frame: call `home.redraw()` after moving something that casts one.
+
+## Not done yet
+A report and an ending (the case cannot be closed yet; next in line), the garage, consequences of shooting people, faster loading.
+
+## Older version
+`index.html`, `js/`, `data/` and `tools/` in the root come from the first browser game. It is no longer developed, but `data/` and `tools/` are still used by the scripts above. A Godot version was dropped as too hard to develop; do not suggest going back.
 
 ## Licences
-Old version: human models, skins, clothes from MakeHuman, CC0; textures generated by `tools/tex.py`; three.js MIT. New version: models and textures from Poly Haven (CC0); sounds from OpenGameArt (CC0, pages listed in `tools/fetch_sounds.py`) plus a few synthesised in code; everything else made in code.
+- MakeHuman people and clothes: CC0. three.js and the hand model: MIT. Textures: made by `tools/tex.py`.
+- **Not cleared:** the shot recording (no licence stated), `magazine_in` and `slide`, and the four songs. Settle these before a release; details in `simple/sounds/SOURCES.md`.
