@@ -1,10 +1,11 @@
 // All sound. Files named name_1, name_2... are variants of "name"; one is picked at random.
 function createSound(ctx) {
   const buffers = {};
-  const ready = Promise.all(Object.entries(SOUND_DATA).map(async ([name, text]) => {
+  const ready = assets.script('sounds-data.js').then(() => Promise.all(Object.entries(SOUND_DATA).map(async ([name, text]) => {
+    SOUND_DATA[name] = '';                                   // unpacked now: the text is not needed twice
     const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0));
     buffers[name] = await ctx.decodeAudioData(bytes.buffer);
-  }));
+  })));
 
   // Everything is heard through the camera's small microphone; without the bodycam it is clean.
   const bus = ctx.createGain(), low = ctx.createBiquadFilter(), high = ctx.createBiquadFilter();
@@ -131,8 +132,11 @@ function createSound(ctx) {
   }
 
   // Steady sounds: rain behind the wall, and the lamp's mains hum, louder close to it.
+  const around = ctx.createGain();                           // rain and engine: they give way while somebody speaks on the radio
+  around.connect(bus);
+  let radioUntil = 0;
   const hum = ctx.createGain(), liftHum = ctx.createGain(), rainWall = ctx.createBiquadFilter(), rainGain = ctx.createGain(), engineGain = ctx.createGain();
-  let engine = null;
+  let engine = null, other = null;
   liftHum.gain.value = 0;
   hum.gain.value = 0;
   function startAmbience() {
@@ -140,7 +144,7 @@ function createSound(ctx) {
     engine.buffer = buffers.car_engine;
     engine.loop = true;
     engineGain.gain.value = 0;
-    engine.connect(engineGain).connect(bus);
+    engine.connect(engineGain).connect(around);
     engine.start();
     const rain = ctx.createBufferSource(), wall = rainWall, gain = rainGain;
     rain.buffer = buffers.rain;
@@ -149,7 +153,7 @@ function createSound(ctx) {
     wall.frequency.value = 900;
     gain.gain.setValueAtTime(0, ctx.currentTime);
     gain.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 2);
-    rain.connect(wall).connect(gain).connect(bus);
+    rain.connect(wall).connect(gain).connect(around);
     rain.start();
     for (const [f, v] of [[120, 0.5], [240, 0.3], [360, 0.12], [600, 0.05]]) {
       const tone = ctx.createOscillator(), part = ctx.createGain();
@@ -200,14 +204,14 @@ function createSound(ctx) {
   }
   let nextNoise = 12, lastNoise = '';
   function moveHouse(now) {
-    const inside = !['landing', 'car', 'yard', 'street', 'road'].includes(now.place);
+    const inside = !['landing', 'car', 'yard', 'street', 'road', 'field'].includes(now.place);
     const near = now.place === 'bath' ? 1 : inside && now.doors.bathroom ? 0.7 / (1 + now.bathDistance) : 0;     // not through a shut door
     if (drip) drip.gain.setTargetAtTime(HOUSE.drip * near, ctx.currentTime, 0.2);
     nextNoise -= now.dt;
     if (nextNoise > 0 || now.lift || now.place === 'car') return;
     nextNoise = HOUSE.pause[0] + Math.random() * (HOUSE.pause[1] - HOUSE.pause[0]);
     if (now.talking) return;
-    const outside = now.place === 'yard' || now.place === 'street' || now.place === 'road';
+    const outside = now.place === 'yard' || now.place === 'street' || now.place === 'road' || now.place === 'field';
     const kinds = outside ? ['thunder', 'quiet'] : ['creak', 'creak', 'thunder', 'above', ...(inside ? ['knock'] : [])].filter(k => k !== lastNoise);
     const kind = lastNoise = kinds[Math.floor(Math.random() * kinds.length)];
     if (kind === 'quiet') return;
@@ -222,11 +226,14 @@ function createSound(ctx) {
     }
   }
 
+  // Steps out of doors: how loud each ground is (home.surface). Six recordings of each, step_asphalt_1 and so on; indoors it is step_1 to step_6.
+  const STEPS = { asphalt: 0.6, gravel: 0.7, grass: 0.75 };
+
   // Watches the game and plays whatever has just changed.
   let before = null, foot = 0;
   // The radio on the shoulder: mostly long conversations (talk_*), now and then one short call (radio_*).
   // pause: seconds of silence in between, never the same twice; talks: share of long ones.
-  const RADIO = { volume: 0.3, pause: [3, 22], talks: 0.8 };
+  const RADIO = { volume: 0.55, pause: [3, 22], talks: 0.8 };
   let nextCall = 3 + Math.random() * 5;
   function update(now) {
     if (!before) before = { ...now, place: '' };
@@ -254,22 +261,27 @@ function createSound(ctx) {
     const step = Math.floor(now.walk / (Math.PI * 2));
     if (step !== foot && now.speed > 0.2) {
       const effort = Math.min(1, now.speed / 3.4);
-      play('step', { volume: 0.22 + effort * 0.6, rate: 0.92 + effort * 0.1, spread: 0.06 });
+      const under = STEPS[now.surface], left = step % 2;       // the two boots do not sound quite the same
+      if (under) play('step_' + now.surface, { volume: (0.22 + effort * 0.6) * under * (left ? 1 : 0.9), rate: (0.94 + effort * 0.08) * (left ? 1 : 0.97), spread: 0.09, room: false });
+      else play('step', { volume: 0.22 + effort * 0.6, rate: 0.92 + effort * 0.1, spread: 0.06 });
     }
     foot = step;
     moveHouse(now);
     nextCall -= now.dt;
+    if (now.quiet) nextCall = Math.max(nextCall, 6);           // dispatch is talking to the officer: no chatter in between
     if (nextCall <= 0) {
       const kind = Math.random() < RADIO.talks ? 'talk' : 'radio', [least, most] = RADIO.pause;
       const length = play(kind, { volume: RADIO.volume, spread: 0, room: false }) || 0;
+      radioUntil = ctx.currentTime + length;
       nextCall = length + least + Math.random() * (most - least);
     }
     liftHum.gain.setTargetAtTime(now.lift ? 0.2 : 0, ctx.currentTime, now.lift ? 0.25 : 0.12);
     const inCar = now.place === 'car';
+    around.gain.setTargetAtTime(now.quiet || ctx.currentTime < radioUntil ? 0.4 : 1, ctx.currentTime, 0.35);
     if (engine && changed('place')) {                          // rain drums on the roof of the car
-      rainWall.frequency.setTargetAtTime(inCar ? 2600 : /yard|street|road/.test(now.place) ? 5200 : 900, ctx.currentTime, 0.2);
+      rainWall.frequency.setTargetAtTime(inCar ? 2600 : now.place === 'field' ? 420 : /yard|street|road/.test(now.place) ? 5200 : 900, ctx.currentTime, 0.2);
       rainGain.gain.cancelScheduledValues(ctx.currentTime);
-      rainGain.gain.setTargetAtTime(inCar ? 0.42 : /yard|street|road/.test(now.place) ? 0.45 : 0.3, ctx.currentTime, 0.2);
+      rainGain.gain.setTargetAtTime(inCar ? (home.place && home.place.dry ? 0.06 : 0.42) : now.place === 'field' ? 0.13 : /yard|street|road/.test(now.place) ? 0.45 : 0.3, ctx.currentTime, 0.2);
     }
     if (engine) {
       engineGain.gain.setTargetAtTime(inCar ? 0.1 + 0.2 * now.drive : 0, ctx.currentTime, 0.25);
@@ -281,7 +293,17 @@ function createSound(ctx) {
 
   let loud = 1;
   return {
+    has: name => name in buffers,
+    get radio() { return ctx.currentTime < radioUntil; },
     ready, play, beep, shot, thud, knock, ding, startAmbience, startDrip, update,
+    // Another car that comes and stands: how loud it is here, and how fast its engine turns.
+    passing(level, rate) {
+      if (!other && !buffers.car_engine) return;
+      if (!other) { other = { source: ctx.createBufferSource(), gain: ctx.createGain() }; other.source.buffer = buffers.car_engine; other.source.loop = true; other.gain.gain.value = 0; other.source.connect(other.gain).connect(around); other.source.start(); }
+      const now = ctx.currentTime, g = other.gain.gain;
+      g.cancelScheduledValues(now); g.setTargetAtTime(level, now, 0.15); g.setTargetAtTime(0, now + 0.6, 0.3);      // asked for in every frame: silent by itself when the place is left
+      other.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.2);
+    },
     volume(v) {                                              // 0 to 1, from the laptop's settings
       loud = v;
       master.gain.setTargetAtTime(loud * loud, ctx.currentTime, 0.03);

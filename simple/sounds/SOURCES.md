@@ -33,3 +33,9 @@ The patrol car (CC0, checked on their pages, December 2026):
 
 - car_engine: https://opengameart.org/content/engine-sounds2
 - car_open, car_shut: https://opengameart.org/content/cardoorsfx
+
+Steps out of doors (all CC0, checked on their pages, December 2026), mixed, cut and levelled; the heel in each is one of step_*:
+
+- step_asphalt_*, and part of step_gravel_* and step_grass_*: https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+- step_gravel_*: https://opengameart.org/content/42-snow-and-gravel-footsteps (recorded by Corsica_S) and https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+- step_grass_*: the leaves of https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud

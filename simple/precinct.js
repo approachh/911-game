@@ -89,8 +89,8 @@ function buildPrecinct(kit) {
   const white = std({ color: 0x8d8b80, roughness: 0.6 });
   for (const x of [-5.9, -2.75, 3.15, 9.3]) flat(0.09, 2, white, x, -0.074, 3.1);   // each car in its own place at the kerb
   patrolCar(0.2, 3.2);
-  patrolCar(-8.6, 3.25); patrolCar(6.6, 3.25);
-  patrolCar(-4.2, 8.35, -Math.PI / 2);
+  patrolCar(-8.6, 3.25, undefined, { unit: '08' }); patrolCar(6.6, 3.25, undefined, { unit: '14' });
+  patrolCar(-4.2, 8.35, -Math.PI / 2, { unit: '31' });
 
   // ---- Shell: hall, then the squad room behind it
   const LEFT = -6.4, RIGHT = 6, BACK = -13.2, WINDOWS = [-2.1, 0.9];
@@ -151,8 +151,9 @@ function buildPrecinct(kit) {
   // Behind it: the radio desk under three screens, keys on hooks, pigeonholes
   box(3.1, 0.05, 0.62, M.wood, -4.6, 0.76, -4.16, null, 0.01); for (const x of [-6.05, -4.6, -3.15]) box(0.05, 0.74, 0.56, dado, x, 0.37, -4.16);
   stop(-6.2, -4.5, -3.05, -3.84, 0.8, 0x34424c);
-  const mapPage = new T.MeshBasicMaterial({ map: painted(320, 200, g => { g.fillStyle = '#0c141c'; g.fillRect(0, 0, 320, 200); g.strokeStyle = '#2a4256'; g.lineWidth = 3; for (const y of [30, 72, 120, 156]) { g.beginPath(); g.moveTo(0, y); g.lineTo(320, y); g.stroke(); } for (const x of [64, 134, 192, 237, 275]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 200); g.stroke(); } g.fillStyle = '#4f93ff'; g.font = `600 15px ${FONT}`; for (const [x, y, t] of [[64, 156, '17'], [180, 150, '7'], [237, 40, '9']]) { g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.fillText(t, x + 9, y - 6); } g.fillStyle = '#e8503a'; g.beginPath(); g.arc(134, 72, 7, 0, 7); g.fill(); }) });
-  const callPage = new T.MeshBasicMaterial({ map: painted(320, 200, g => { g.fillStyle = '#10181f'; g.fillRect(0, 0, 320, 200); g.fillStyle = '#24548f'; g.fillRect(0, 0, 320, 20); g.fillStyle = '#dfe7ee'; g.font = `600 13px ${FONT}`; g.fillText('OPEN CALLS', 8, 15); [['03:02', 'ALDER ST 212, 4C', 'NOISE', '#ffd45e'], ['02:41', 'HARBOR AVE', 'CRASH', '#6fce8a'], ['01:55', 'ST. MARY', 'PRISONER', '#6fce8a'], ['00:20', 'CANAL ST', 'CLOSED', '#5b6a78']].forEach(([a, b, c, k], i) => { g.fillStyle = i % 2 ? '#141f28' : '#18242e'; g.fillRect(4, 26 + i * 30, 312, 27); g.fillStyle = k; g.font = `400 15px ${FONT}`; g.fillText(a, 10, 45 + i * 30); g.fillText(b, 66, 45 + i * 30); g.fillText(c, 232, 45 + i * 30); }); }) });
+  const mapPage = new T.MeshBasicMaterial({ map: painted(320, 200, g => { g.fillStyle = '#0c141c'; g.fillRect(0, 0, 320, 200); g.strokeStyle = '#2a4256'; g.lineWidth = 3; for (const y of [30, 72, 120, 156]) { g.beginPath(); g.moveTo(0, y); g.lineTo(320, y); g.stroke(); } for (const x of [64, 134, 192, 237, 275]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 200); g.stroke(); } g.fillStyle = '#4f93ff'; g.font = `600 15px ${FONT}`; for (const [x, y, t] of [[64, 156, '17'], [180, 150, '7'], [237, 40, '9']]) { g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.fillText(t, x + 9, y - 6); } if (CHAPTER.old) { g.fillStyle = '#e8503a'; g.beginPath(); g.arc(134, 72, 7, 0, 7); g.fill(); } }) });
+  const callPage = new T.MeshBasicMaterial({ map: painted(320, 200, g => { g.fillStyle = '#10181f'; g.fillRect(0, 0, 320, 200); g.fillStyle = '#24548f'; g.fillRect(0, 0, 320, 20); g.fillStyle = '#dfe7ee'; g.font = `600 13px ${FONT}`; g.fillText('OPEN CALLS', 8, 15); (CHAPTER.old ? [['03:02', 'ALDER ST 212, 4C', 'NOISE', '#ffd45e'], ['02:41', 'HARBOR AVE', 'CRASH', '#6fce8a'], ['01:55', 'ST. MARY', 'PRISONER', '#6fce8a'], ['00:20', 'CANAL ST', 'CLOSED', '#5b6a78']]
+    : [['01:12', 'HARBOR AVE', 'CRASH', '#6fce8a'], ['00:48', 'ST. MARY', 'PRISONER', '#6fce8a'], ['00:20', 'CANAL ST', 'CLOSED', '#5b6a78']]).forEach(([a, b, c, k], i) => { g.fillStyle = i % 2 ? '#141f28' : '#18242e'; g.fillRect(4, 26 + i * 30, 312, 27); g.fillStyle = k; g.font = `400 15px ${FONT}`; g.fillText(a, 10, 45 + i * 30); g.fillText(b, 66, 45 + i * 30); g.fillText(c, 232, 45 + i * 30); }); }) });
   const cams = new T.MeshBasicMaterial({ map: painted(320, 200, g => { for (let i = 0; i < 4; i++) { const x = i % 2 * 160, y = Math.floor(i / 2) * 100; const q = g.createLinearGradient(x, y, x, y + 100); q.addColorStop(0, '#1b2220'); q.addColorStop(1, '#39423c'); g.fillStyle = q; g.fillRect(x + 1, y + 1, 158, 98); g.fillStyle = '#0c0f0e'; if (i === 0) { g.fillRect(x + 20, y + 52, 90, 26); g.fillRect(x + 40, y + 38, 48, 16); } if (i === 1) for (let k = 0; k < 14; k++) g.fillRect(x + 10 + k * 11, y + 12, 3, 80); if (i === 2) g.fillRect(x + 60, y + 20, 34, 70); if (i === 3) { g.fillRect(x + 8, y + 50, 60, 34); g.fillRect(x + 88, y + 50, 60, 34); } g.fillStyle = '#9fb0a6'; g.font = '10px Arial'; g.fillText(['STREET', 'CELL', 'HALL', 'SQUAD'][i], x + 6, y + 14); } }) });
   [callPage, mapPage, cams].forEach((m, i) => { const x = -5.5 + i * 0.72; box(0.64, 0.42, 0.035, M.black, x, 1.16, -4.28, null, 0.008); box(0.05, 0.2, 0.04, M.black, x, 0.88, -4.31); plane(0.6, 0.375, m, X + x, 1.16, -4.2615); });
   box(0.5, 0.2, 0.34, M.black, -3.42, 0.89, -4.2, null, 0.012); for (let i = 0; i < 6; i++) box(0.045, 0.03, 0.008, std({ color: 0x737d83, roughness: 0.45 }), -3.6 + i * 0.07, 0.85, -4.027); box(0.2, 0.05, 0.004, glowing(0x4f9a5e), -3.5, 0.94, -4.028, null, 0).castShadow = false;
@@ -172,8 +173,8 @@ function buildPrecinct(kit) {
   box(1.5, 1, 0.03, M.woodL, -1.35, 1.7, -0.14);
   box(1.4, 0.9, 0.01, pbr('cloth', { color: 0x9a7448 }), -1.35, 1.7, -0.158, null, 0);
   paper(-1.82, 1.78, -0.166, Math.PI, 200, 260, 0.36, notice('WANTED', ['Copper pipe thefts', 'Canal Street', '', 'Ask the garages', 'and the scrap yards']));
-  paper(-1.35, 1.65, -0.166, Math.PI, 200, 260, 0.36, notice('NIGHT WATCH', ['Sergeant Hale', '', 'Car 17  Hale', 'Car 7  Ortiz', 'Car 9  Brandt', 'Car 12 in repair']));
-  paper(-0.92, 1.8, -0.166, Math.PI, 200, 260, 0.34, notice('REMEMBER', ['Family calls:', 'speak to each', 'person alone.', '', 'Always.', 'Sgt. Hale']));
+  paper(-1.35, 1.65, -0.166, Math.PI, 200, 260, 0.36, notice('NIGHT WATCH', ['By order', 'of the captain', '', 'Car 17  Hale', 'Car 7  Ortiz', 'Car 9  Brandt', 'Car 5 in repair']));
+  paper(-0.92, 1.8, -0.166, Math.PI, 200, 260, 0.34, notice('REMEMBER', ['Family calls:', 'speak to each', 'person alone.', '', 'Always.', 'The captain']));
   for (const [x, t] of [[-5.4, ['LOST AND FOUND', ['Ask at the desk.', '', 'Yes, we have', 'your umbrella.']]], [2.3, ['VISITORS', ['Sign the book.', 'Wear the pass.', '', 'No exceptions.']]], [3.0, ['HELP LINE', ['You are not', 'alone.', '', 'Day and night.', 'Free of charge.']]]]) { box(0.5, 0.64, 0.02, M.woodD, x, 1.62, -0.135, null, 0.003); paper(x, 1.62, -0.148, Math.PI, 200, 260, 0.44, notice(...t)); }
   box(1.5, 0.46, 0.42, M.wood, -4.6, 0.23, -0.42, null, 0.02); stop(-5.36, -0.65, -3.84, -0.14, 0.5, 0x7a5a40);                       // a bench
   for (const x of [-4.4, -0.3, 3.6]) { box(1.26, 0.03, 0.66, M.white, x, 2.69, -2.6, null, 0.004).castShadow = false; for (const s of [-1, 1]) box(1.16, 0.02, 0.22, glowing(0xdfe4d0), x, 2.668, -2.6 + s * 0.15, null, 0).castShadow = false; }
@@ -239,7 +240,7 @@ function buildPrecinct(kit) {
   });
   // Name plates at the ends of the blocks, towards the middle aisle, and notes on the felt
   const tag = (name, x, z, turn) => { const p = plane(0.34, 0.075, std({ map: painted(340, 75, g => { g.fillStyle = '#1c2632'; g.fillRect(0, 0, 340, 75); g.fillStyle = '#d3dae0'; g.font = `600 42px ${FONT}`; g.textAlign = 'center'; g.fillText(name, 170, 53); }), roughness: 0.6 }), X + x, 1.1, z, turn); p.receiveShadow = true; };
-  tag('SGT. HALE', BLOCKS[1] - HALF - 0.003, MID - 0.5, -Math.PI / 2); tag('W. OSEI', BLOCKS[1] - HALF - 0.003, MID + 0.5, -Math.PI / 2);
+  tag('R. HALE', BLOCKS[1] - HALF - 0.003, MID - 0.5, -Math.PI / 2); tag('W. OSEI', BLOCKS[1] - HALF - 0.003, MID + 0.5, -Math.PI / 2);
   tag('K. BRANDT', BLOCKS[0] + HALF + 0.003, MID - 0.5, Math.PI / 2); tag('J. PARK', BLOCKS[0] + HALF + 0.003, MID + 0.5, Math.PI / 2);
   const pinned = (x, y, z, turn, a, b, W4, draw, tilt = 0) => { const p = paper(x, y, z, turn, a, b, W4, draw); p.rotation.z = tilt; return p; };
 
@@ -298,7 +299,7 @@ function buildPrecinct(kit) {
   const white4 = (g, a, b, title) => { g.fillStyle = '#b9bfc0'; g.fillRect(0, 0, a, b); g.fillStyle = 'rgba(90,100,110,.12)'; for (let i = 0; i < 9; i++) g.fillRect(rnd(a), rnd(b), rnd(60, 240), rnd(6, 26)); g.fillStyle = '#1d2f55'; g.font = `700 44px ${FONT}`; g.fillText(title, 30, 58); g.fillRect(30, 70, a - 60, 3); };
   const HANDS = '"Segoe Print", "Comic Sans MS", cursive';
   box(2.16, 1.26, 0.03, M.steel, 3.6, 1.68, -4.64);
-  paper(3.6, 1.68, -4.658, Math.PI, 840, 480, 2.1, g => { white4(g, 840, 480, 'TONIGHT          SHIFT SERGEANT: HALE'); g.font = `25px ${HANDS}`; [['17', 'Hale', 'free'], ['7', 'Ortiz', 'Harbor Ave., crash, waiting for the tow'], ['9', 'Brandt', 'St. Mary hospital, with a prisoner'], ['12', '', 'IN REPAIR. AGAIN.'], ['', 'Diaz', 'front desk'], ['', 'Park, Nowak', 'in the house']].forEach(([a, b, c], i) => { g.fillStyle = i === 3 ? '#a02018' : '#23262b'; g.fillText(a, 40, 122 + i * 48); g.fillText(b, 100, 122 + i * 48); g.fillText(c, 290, 122 + i * 48, 520); }); g.fillStyle = '#a02018'; g.fillText('Who took the good stapler??', 40, 448); });
+  paper(3.6, 1.68, -4.658, Math.PI, 840, 480, 2.1, g => { white4(g, 840, 480, 'TONIGHT          4TH PRECINCT'); g.font = `25px ${HANDS}`; [['17', 'Hale', 'free'], ['7', 'Ortiz', 'Harbor Ave., crash, waiting for the tow'], ['9', 'Brandt', 'St. Mary hospital, with a prisoner'], ['5', '', 'IN REPAIR. AGAIN.'], ['', 'Diaz', 'front desk'], ['', 'Park, Nowak', 'in the house']].forEach(([a, b, c], i) => { g.fillStyle = i === 3 ? '#a02018' : '#23262b'; g.fillText(a, 40, 122 + i * 48); g.fillText(b, 100, 122 + i * 48); g.fillText(c, 290, 122 + i * 48, 520); }); g.fillStyle = '#a02018'; g.fillText('Who took the good stapler??', 40, 448); });
   box(1.2, 0.03, 0.07, M.steel, 3.6, 1.03, -4.68);
   // The left wall: an old case that nobody has wiped off, a bench of radiators under the paper
   box(0.03, 1.36, 3.06, M.steel, -6.385, 1.7, -7.9);
@@ -400,7 +401,7 @@ function buildPrecinct(kit) {
     const open = d => d.open > 0;
     const p4 = () => body.z < BACK + 2.6 && (body.x > X + 2.7 || body.x < X - 3.9);       // in the captain's office or the cell: dark
     things.push(doors.main.thing, doors.own.thing,
-      ...Object.keys(folk).map(k => ({ at: () => new T.Vector3(folk[k].at[0], folk[k].high, folk[k].at[1]), reach: k === 'dunn' ? 2.9 : 2.1, seen: () => folk[k].seen[0] === spot(body), text: () => 'Talk', use() { talk.knock(k); } })),
+      ...Object.keys(folk).map(k => ({ at: () => new T.Vector3(folk[k].at[0], folk[k].high, folk[k].at[1]), reach: k === 'dunn' ? 2.9 : 2.1, seen: () => folk[k].seen[0] === spot(body), text: () => 'Talk to ' + CASE.neighbours[k].name, use() { talk.knock(k); } })),
       { at: () => new T.Vector3(X + D[0], 0.95, D[1]), reach: 1.9, seen: () => body.z < MID && Math.abs(body.x - X - D[0]) < 1 && !desk.busy, text: () => 'Sit down', use() { desk.sit(); } },
       { at: () => new T.Vector3(Math.max(X - 1.9, Math.min(X + 2.3, body.x)), 1.3, 2.35), reach: 2.2, seen: () => spot(body) === 'street', text: () => 'Get in the car', use() { car.getIn(); } });
     return {
@@ -409,16 +410,11 @@ function buildPrecinct(kit) {
       see: p => ({ shell4: true, front4: spot(p) === 'street' || open(doors.main), hall4: spot(p) === 'hall4' || open(doors.main) || open(doors.own), room4: spot(p) === 'office4' || open(doors.own) }),
       brightness: p => ({ street: 0.42, hall4: 0.62, office4: p4() ? 0.15 : 0.6 })[spot(p)],
       // Many pale walls and tubes: here the light comes back from everywhere, so no corner is quite black.
-      dim() {
-        const haze = scene.getObjectByName('ambient');
-        if (!haze) return;
-        const goal = car.active || Math.abs(body.x - X) > 50 ? (Math.abs(body.x - ROAD_X) < 50 ? NIGHT_ROAD.haze : 0.014) : spot(body) === 'street' ? 0.05 : p4() ? 0.03 : 0.08;
-        if (Math.abs(haze.intensity - goal) > 0.0005) haze.intensity += (goal - haze.intensity) * 0.12;
-      }
+      haze: () => spot(body) === 'street' ? 0.05 : p4() ? 0.03 : 0.08
     };
   }
-  // The night shift. at: where they are; stand: where the sergeant stops; high: where their face is, about.
-  const officer = f => f.equip(f.group.children.length ? { diaz: 'diaz_female_casualsuit01', nowak: 'nowak_female_casualsuit01', park: 'park_male_casualsuit04' }[f.kind] : '');
+  // The night shift. at: where they are; stand: where the officer stops; high: where their face is, about.
+  const officer = f => officers.equip(f, f.kind);
   const mug4 = f => { const m = new T.Mesh(new T.CylinderGeometry(0.038, 0.034, 0.095, 24), new T.MeshStandardMaterial({ color: 0xc9c4b4, roughness: 0.3 })); m.castShadow = true; m.position.set(-0.075, f.joints[25].y - 0.15, 0.31); f.group.add(m); };
   const phone4 = f => { const g = new T.Group(), dark = new T.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.4 }); for (const [w, h, d, y] of [[0.03, 0.2, 0.028, 0], [0.042, 0.045, 0.05, 0.085], [0.042, 0.045, 0.05, -0.085]]) { const o = new T.Mesh(new T.BoxGeometry(w, h, d), dark); o.position.y = y; o.position.x = y ? -0.012 : 0; g.add(o); } const head = f.joints[4]; g.position.set(0.105, f.height - 0.055 - head.y, 0.045 - head.z); g.rotation.set(-0.35, 0, 0.1); f.bone('head').add(g); };
   const folk = {
@@ -430,5 +426,5 @@ function buildPrecinct(kit) {
   };
   for (const [x, z] of [[-2.38, -3.2], [-5.35, -7.6]]) solid.push([X + x - 0.2, z - 0.2, X + x + 0.2, z + 0.2, 1.8]);
   const partOf = (min, max) => min.z < -0.05 && max.z > -0.09 && max.z < 0.06 || min.z < -4.52 && max.z > -4.58 ? 'shell4' : max.z > -0.09 ? 'front4' : max.z < -4.55 ? 'room4' : 'hall4';
-  return { X, parts: ['front4', 'shell4', 'hall4', 'room4'], partOf, leaves: Object.values(leaves), folk, wire, arrive: [X + 0.45, 1.4], desk: { seat: [X + D[0], D[1] - 0.72], screen } };
+  return { X, parts: ['front4', 'shell4', 'hall4', 'room4'], partOf, leaves: Object.values(leaves), folk, wire, arrive: [X + 0.45, 1.4], parked: { x: X + 0.2, z: 3.2, turn: Math.PI / 2, box: [X + -2.50, 1.90, X + 2.90, 4.50] }, desk: { seat: [X + D[0], D[1] - 0.72], screen } };
 }

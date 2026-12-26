@@ -5,6 +5,7 @@ of makehumancommunity/makehuman, --filter=blob:none is enough). Then run simple/
 The builder itself is the one of the first people (build.py); only the cast, the uniforms and the sizes are new.
 """
 import sys,pathlib,gzip,struct,json,numpy as np
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent));import uniform
 from PIL import ImageDraw,ImageFont
 HERE=pathlib.Path(__file__).resolve().parent
 SRC=pathlib.Path(sys.argv[1]).resolve();D=str(SRC/'pk/package/assets')+'/'
@@ -119,11 +120,11 @@ CHARS={}
 def char(name,body,face,sk,outfit,shoes,hair,brow,sleevesOnly=False):
     v=shape({**body,**face});dele=np.zeros(NV,bool);J=joints(v);ps=[]
     outs=[]
-    if outfit: outs.append((outfit,'proxies/outfit_'+outfit+'.pack'))
+    if outfit and not outfit.startswith('uniform'): outs.append((outfit,'proxies/outfit_'+outfit+'.pack'))
     if shoes: outs.append((shoes,'proxies/shoes_'+shoes+'.pack'))
     ymin=1e9;ex=[]
-    for n,f in outs:
-        P_=proxy(f,v);dele[P_[5]]=True;ex.append((n,P_));ymin=min(ymin,P_[0][:,1].min())
+    for n,f in ([(outfit,None)] if outfit and outfit.startswith('uniform') else [])+outs:
+        P_=proxy(f,v) if f else uniform.cut(proxy,v,J,'male' if n=='uniform_m' else 'female');dele[P_[5]]=True;ex.append((n,P_));ymin=min(ymin,P_[0][:,1].min())
     k=~dele[BF].all(1);ymin=min(ymin,v[BF[k]].reshape(-1,3)[:,1].min())
     q=atlasuv(BFU);qi=np.arange(len(BF)*4).reshape(-1,4);uq,uinv=np.unique(np.round(q.reshape(-1,2),6),axis=0,return_inverse=True)
     emit(name+'_body',v,BF[k],uinv.reshape(-1,4)[k],uq,W0,ymin)
@@ -151,44 +152,18 @@ def picture(s,d,size,f=None,q=82):
 def tone(im,dark,mid,light): return ImageOps.colorize(ImageOps.autocontrast(im.convert('L'),cutoff=2),dark,light,mid=mid)
 def flatten(im,box,blur=26):                                       # takes the print and the stripes off, keeps the folds
     g=im.convert('L').crop(box);b=g.filter(ImageFilter.GaussianBlur(blur));return b
-def uniform(im,front,back,trousers,sleeves,turn,name):             # everything in 1024ths
-    out=Image.new('RGB',im.size,(20,26,42))
-    grey=np.asarray(im.convert('L').filter(ImageFilter.GaussianBlur(1.2)),'f4');sat=np.asarray(im.convert('HSV'),'f4');orange=(sat[...,0]<40)&(sat[...,1]>90)|(sat[...,1]<60)
-    base=np.median(grey[~orange]);grey[orange]=base
-    x0,y0,x1,y1=front;f=grey[y0+30:y1-10,x0+25:x1-25];f[:]=np.asarray(Image.fromarray(f.astype('u1')).filter(ImageFilter.GaussianBlur(24)))      # no print on the chest
-    k=np.clip((grey-base)/70,-.5,.7)[...,None];shirt=np.array([31,41,66],'f4')*(1+k*.9)
-    a=shirt
-    x0,y0,x1,y1=trousers;t=np.asarray(im.convert('L'),'f4')[y0:y1,x0:x1];a[y0:y1,x0:x1]=np.array([21,25,37],'f4')*(.75+t[...,None]/255*.7)
-    out=Image.fromarray(np.clip(a,0,255).astype('u1'))
-    # the front of the shirt is drawn upright and laid on
-    x0,y0,x1,y1=front;w,h=(x1-x0,y1-y0) if not turn else (y1-y0,x1-x0)
-    p=Image.new('RGBA',(w*2,h*2),(0,0,0,0));d=ImageDraw.Draw(p);W,H=w*2,h*2;c=W//2
-    d.rectangle([c-14,int(H*.10),c+14,H],fill=(26,35,57,255));d.line([c-14,int(H*.10),c-14,H],fill=(14,19,32,255),width=3)
-    for i in range(6): d.ellipse([c-5,int(H*(.2+i*.135))-5,c+5,int(H*(.2+i*.135))+5],fill=(118,124,136,255))
-    for s in(-1,1):
-        q=c+s*int(W*.235);y=int(H*.36);d.rounded_rectangle([q-48,y,q+48,y+110],8,outline=(15,20,34,255),width=3,fill=(28,37,60,255));d.polygon([(q-50,y),(q+50,y),(q+50,y+24),(q,y+38),(q-50,y+24)],fill=(35,46,73,255),outline=(15,20,34,255))
-        d.polygon([(c+s*8,int(H*.1)),(c+s*88,int(H*.03)),(c+s*76,int(H*.17))],fill=(37,48,76,255),outline=(13,18,30,255))
-    q=c+int(W*.235);y=int(H*.29);d.polygon([(q-22,y-26),(q,y-34),(q+22,y-26),(q+20,y+8),(q,y+28),(q-20,y+8)],fill=(196,166,84,255),outline=(92,74,30,255));d.ellipse([q-9,y-14,q+9,y+4],fill=(60,74,110,255))
-    q=c-int(W*.235);d.rectangle([q-46,int(H*.315),q+46,int(H*.315)+20],fill=(196,166,84,255));d.text((q,int(H*.315)+10),name,font=FONT(18),fill=(24,20,10,255),anchor='mm')
-    p=p.resize((w,h),Image.LANCZOS)
-    if turn:p=p.rotate(turn,expand=True)
-    out.paste(p,(x0,y0),p)
-    d=ImageDraw.Draw(out)
-    for x,y in sleeves:                                             # shoulder patches
-        d.polygon([(x-24,y-26),(x+24,y-26),(x+24,y+8),(x,y+28),(x-24,y+8)],fill=(24,30,48),outline=(190,160,82));d.text((x,y-14),'POLICE',font=FONT(12),fill=(214,190,120),anchor='mm');d.ellipse([x-9,y-6,x+9,y+12],fill=(190,160,82))
-    x0,y0,x1,y1=trousers
-    d.rectangle([x0,y0,x1,y0+26],fill=(11,11,13))                    # the duty belt
-    return out
 if __name__=='__main__':
-    char('park',{**macro('male','asian',0),m+'proportions/male-young-averagemuscle-averageweight-idealproportions':.4},{'head/head-round':.45,'nose/nose-scale-horiz-incr':.25,'head/head-fat-incr':.25},'park','male_casualsuit04','shoes04','short03','eyebrow003')
+    char('park',{**macro('male','asian',0),m+'proportions/male-young-averagemuscle-averageweight-idealproportions':.4},{'head/head-round':.45,'nose/nose-scale-horiz-incr':.25,'head/head-fat-incr':.25},'park','uniform_m','shoes04','short03','eyebrow003')
     char('osei',macro('male','african',0,'averageweight','averagemuscle',.5),{'head/head-rectangular':.5,'head/head-age-incr':.3,'chin/chin-width-incr':.3,'nose/nose-scale-horiz-incr':.4},'osei','toigo_male_double-breasted_suit','shoes02',None,'eyebrow002')
-    char('diaz',{**macro('female','caucasian+african',0,'averageweight','averagemuscle',.3)},{'head/head-round':.3,'mouth/mouth-scale-horiz-incr':.2},'diaz','female_casualsuit01','shoes04','rehmanpolanski_hair_bun_brown','eyebrow007')
-    char('nowak',macro('female','caucasian',0,'averageweight','averagemuscle',.08),{'head/head-diamond':.35,'chin/chin-width-decr':.2,'nose/nose-hump-incr':.25},'nowak','female_casualsuit01','shoes04','ponytail01','eyebrow009')
+    char('diaz',{**macro('female','caucasian+african',0,'averageweight','averagemuscle',.3)},{'head/head-round':.3,'mouth/mouth-scale-horiz-incr':.2},'diaz','uniform_f','shoes04','rehmanpolanski_hair_bun_brown','eyebrow007')
+    char('nowak',macro('female','caucasian',0,'averageweight','averagemuscle',.08),{'head/head-diamond':.35,'chin/chin-width-decr':.2,'nose/nose-hump-incr':.25},'nowak','uniform_f','shoes04','ponytail01','eyebrow009')
     char('drunk',macro('male','caucasian',0,'maxweight','averagemuscle',.75),{'head/head-fat-incr':.5,'head/head-age-incr':.7,'nose/nose-volume-incr':.6},'drunk','male_casualsuit05','shoes01','short02','eyebrow004')
-    for n in CHARS:                                                  # both women wear the same cut with different names on it
+    char('cole',macro('male','caucasian',0,'averageweight','averagemuscle',.22),{'head/head-rectangular':.4,'chin/chin-width-incr':.3,'nose/nose-hump-incr':.3},'cole','uniform_m','shoes04','short02','eyebrow002')
+    char('boyd',macro('male','african',0,'averageweight','averagemuscle',.08),{'head/head-oval':.4,'nose/nose-scale-horiz-incr':.3,'chin/chin-width-decr':.15},'boyd','uniform_m','shoes04','short04','eyebrow003')
+    char('whelan',macro('male','caucasian',0,'averageweight','averagemuscle',.62),{'head/head-square':.5,'head/head-age-incr':.4,'chin/chin-width-incr':.35,'nose/nose-volume-incr':.3},'whelan','uniform_m','shoes04','short01','eyebrow004')
+    char('tran',macro('female','asian',0,'averageweight','averagemuscle',.05),{'head/head-oval':.4,'chin/chin-width-decr':.15},'tran','uniform_f','shoes04','rehmanpolanski_hair_bun_brown','eyebrow007')
+    for n in CHARS:                                                  # the names of their pictures
         for p in CHARS[n]['parts']:
-            if p[1]=='female_casualsuit01':p[1]='uniform_'+n
-            if p[1]=='male_casualsuit04':p[1]='uniform_'+n
             if p[1].startswith('toigo_male'):p[1]='suit_osei'
             if p[1]=='male_casualsuit05':p[1]='vest_drunk'
     json.dump(dict(bones=[[b[0],BI[b[1]] if b[1] else -1] for b in BONES],chars=CHARS,parts=parts,bin=base64.b64encode(bytes(blob)).decode()),open(OUT+'staff.json','w'),separators=(',',':'))
@@ -196,17 +171,16 @@ if __name__=='__main__':
     skin('skin_middleage_asian_male.jpg','skin_park',small);skin('skin_middleage_african_male.jpg','skin_osei',lambda im:small(ImageEnhance.Brightness(im).enhance(1.12)))
     skin('skin_middleage_caucasian_female.jpg','skin_nowak',small);skin('skin_old_caucasian_male.jpg','skin_drunk',lambda im:small(ImageEnhance.Color(im).enhance(1.25)))
     a=Image.open(TX+'skin_young_caucasian_female.jpg').convert('RGB');b=Image.open(TX+'skin_young_african_female.jpg').convert('RGB').resize(a.size);Image.blend(a,b,.38).save(TX+'mix_diaz.jpg',quality=95);skin('mix_diaz.jpg','skin_diaz',small)
-    MF,MB,MT,MS=(382,45,560,408),(12,45,196,408),(0,430,820,1024),[(823,160),(823,320)]
-    picture('outfit_male_casualsuit04.jpg','uniform_park.jpg',1024,lambda im:uniform(im,MF,MB,MT,MS,0,'PARK'))
-    FF,FB,FT,FS=(532,52,994,428),(16,42,500,428),(10,440,800,1024),[(890,640),(890,790)]
-    for n in('diaz','nowak'): picture('outfit_female_casualsuit01.jpg',f'uniform_{n}.jpg',1024,lambda im:uniform(im,FF,FB,FT,FS,-90,n.upper()))
-    def calm(front):                                                 # nor in the folds
-        def f(im):
-            b=tuple(int(q*.75) for q in front);c=im.crop(b);im.paste(c.filter(ImageFilter.GaussianBlur(9)),b);return im
-        return f
-    picture('outfit_male_casualsuit04_normal.jpg','uniform_park_n.jpg',768,calm(MF));picture('outfit_female_casualsuit01_normal.jpg','uniform_f_n.jpg',768,calm(FF))
+    skin('skin_middleage_caucasian_male.jpg','skin_cole',small);skin('skin_young_african_male.jpg','skin_boyd',lambda im:small(ImageEnhance.Brightness(im).enhance(1.12)))
+    skin('skin_old_caucasian_male.jpg','skin_whelan',small);skin('skin_young_asian_female.jpg','skin_tran',small)
+    grey=lambda n:Image.open(TX+n).convert('L').resize((1024,1024),Image.LANCZOS)
+    his=grey('outfit_male_casualsuit03.jpg');hers=his.copy();hers.paste(grey('outfit_female_casualsuit01.jpg').resize((983,1044)).crop((0,450,800,1044)),(44,450-447))
+    nm=lambda n:Image.open(TX+n).convert('RGB').resize((1024,1024),Image.LANCZOS)
+    na=nm('outfit_male_casualsuit03_normal.jpg');nb=na.copy();nb.paste(nm('outfit_female_casualsuit01_normal.jpg').resize((983,1044)).crop((0,450,800,1044)),(44,450-447))
+    for sex,k,f,n in(('male','m',his,na),('female','f',hers,nb)):    # one picture for all men, one for all women
+        v=shape(macro(sex,'caucasian',0));J=joints(v);uniform.paint(uniform.cut(proxy,v,J,sex),J,BI,sex,np.asarray(f,'f4')).save(OUT+f'uniform_{k}.jpg',quality=88);n.resize((768,768),Image.LANCZOS).save(OUT+f'uniform_{k}_n.jpg',quality=82)
     picture('outfit_toigo_male_double-breasted_suit.jpg','suit_osei.jpg',1024,lambda im:ImageEnhance.Brightness(ImageEnhance.Color(im).enhance(.35)).enhance(.85))
     picture('outfit_male_casualsuit05.jpg','vest_drunk.jpg',1024,lambda im:ImageEnhance.Brightness(ImageEnhance.Color(im).enhance(.55)).enhance(.75))
-    for h in('short03','ponytail01','rehmanpolanski_hair_bun_brown'): picture(f'hair_{h}.png',f'hair_{h}.webp',512)
+    for h in('short01','short04','short03','ponytail01','rehmanpolanski_hair_bun_brown'): picture(f'hair_{h}.png',f'hair_{h}.webp',512)
     for h in('04','01'): picture(f'outfit_shoes{h}.jpg',f'shoes{h}.jpg',512,lambda im:ImageEnhance.Brightness(ImageEnhance.Color(im).enhance(.2)).enhance(.45))
     print(len(blob)//1024,'KB')

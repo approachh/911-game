@@ -2,120 +2,9 @@
 // doorways of the neighbours in 4A and 4E. More rooms are added here part by part.
 // Metres; x to the right, z towards the landing, so the flat lies at z < 0. Much of the furniture comes from the first
 // browser version (js/world.js).
-function buildFlat(scene) {
-  const T = THREE, root = new T.Group();
-  scene.add(root);
-  const rnd = (a, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
-
-  // ---- Materials
-  const pictures = {};
-  let loading = 0;
-  function tex(name) {
-    if (pictures[name]) return pictures[name];
-    const image = new Image(), t = new T.Texture(image);
-    loading++;
-    image.onload = () => { t.needsUpdate = true; loading--; };
-    image.onerror = () => { loading--; };
-    image.src = FLAT_DATA[name];
-    t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.anisotropy = 8;
-    return pictures[name] = t;
-  }
-  const std = o => new T.MeshStandardMaterial({ roughness: 0.7, metalness: 0, ...o });
-  const pbr = (name, o = {}, rough) => std({ map: tex(name), normalMap: tex(name + '_n'), ...(rough ? { roughnessMap: tex(name + '_r'), roughness: 1 } : { roughness: 0.92 }), ...o });
-  const glowing = color => new T.MeshBasicMaterial({ color });
-  const M = {
-    corr: pbr('wallC'), wall: pbr('wallA'), carpet: pbr('carpet'), floor: pbr('floor', {}, 1), ceil: pbr('ceil'),
-    door: pbr('paint', {}, 1), wood: pbr('wood', {}, 1), woodD: pbr('wood', { color: 0x8a8078 }, 1), woodL: pbr('wood', { color: 0xffe2c0 }, 1),
-    cab: pbr('paint', { color: 0x9fb8a6, map: tex('ceil') }, 1),
-    brass: std({ color: 0xb08d4a, metalness: 0.35, roughness: 0.35 }), steel: std({ color: 0xa9afb4, metalness: 0.3, roughness: 0.35 }),
-    steelD: std({ color: 0x5b6166, metalness: 0.3, roughness: 0.45 }), black: std({ color: 0x0e0f11, roughness: 0.5 }),
-    white: std({ color: 0xc9c5b6, roughness: 0.5 }), china: std({ color: 0xb5b1a4, roughness: 0.2 }), red: std({ color: 0x9c1f18, roughness: 0.35 }),
-    sofa: pbr('cloth', { color: 0x59654f }), pillow: pbr('cloth', { color: 0x94593c }), curtain: pbr('cloth', { color: 0x6d2f2c, side: T.DoubleSide }),
-    coat: pbr('cloth', { color: 0x5a554c, side: T.DoubleSide }), coat2: pbr('cloth', { color: 0x5b3530, side: T.DoubleSide }),
-    rug: pbr('carpet', { color: 0x9a6a5c }), shade: std({ color: 0x5d2a24, roughness: 0.3, side: T.DoubleSide }), cream: std({ color: 0xb8a27a, roughness: 0.9, side: T.DoubleSide })
-  };
-
-  // ---- Pieces
-  // solid: what stops the officer, [x0, z0, x1, z1, height]. blockers: the same as rough boxes, for the beam and the arms.
-  const solid = [], blockers = [], walls = [];                                // walls: [x0, y0, z0, x1, y1, z1], nothing is seen or used through them
-  function blocker(x0, y0, z0, x1, y1, z1, color = 0x9a968a, parent = root) {
-    const m = new T.Mesh(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), new T.MeshBasicMaterial({ color }));
-    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    m.visible = false;
-    m.userData.keep = true;
-    parent.add(m);
-    blockers.push(m);
-    return m;
-  }
-  function block(x0, z0, x1, z1, h, color) {
-    solid.push([x0, z0, x1, z1, h]);
-    blocker(x0, 0, z0, x1, h, z1, color);
-  }
-  function add(geometry, material, x, y, z, parent = root) {
-    const o = new T.Mesh(geometry, material);
-    o.position.set(x, y, z);
-    o.castShadow = o.receiveShadow = true;
-    parent.add(o);
-    return o;
-  }
-  function wall(x0, z0, x1, z1, m, face = {}, y0 = 0, y1 = 2.7, size = 1.2) {
-    const x = (x0 + x1) / 2, y = (y0 + y1) / 2, z = (z0 + z1) / 2, g = new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
-    const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) {
-      const a = p.getX(i) + x, b = p.getY(i) + y, c = p.getZ(i) + z;
-      if (Math.abs(n.getY(i)) > 0.5) u.setXY(i, a / size, c / size); else u.setXY(i, (Math.abs(n.getX(i)) > 0.5 ? c : a) / 2, b / 2.7);
-    }
-    add(g, ['px', 'nx', 'py', 'ny', 'pz', 'nz'].map(k => face[k] || m), x, y, z);
-    blocker(x0, y0, z0, x1, y1, z1);
-    walls.push([x0, y0, z0, x1, y1, z1]);
-    if (y0 < 1.5 && y1 > 0.2) {
-      solid.push([x0, z0, x1, z1, y1]);
-      const high = 0.1 + solid.length * 0.0005;                              // never two at one height: they would flicker where they meet
-      box(x1 - x0 + 0.026, high, z1 - z0 + 0.026, M.wood, x, high / 2, z);   // skirting on every side
-    }
-  }
-  function scaleUV(g, k) {
-    const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) {
-      const a = Math.abs(n.getX(i)), b = Math.abs(n.getY(i));
-      if (b > 0.6) u.setXY(i, p.getX(i) * k, p.getZ(i) * k); else if (a > 0.6) u.setXY(i, p.getZ(i) * k, p.getY(i) * k); else u.setXY(i, p.getX(i) * k, p.getY(i) * k);
-    }
-  }
-  // A box with bevelled edges; soft: rounded like upholstery.
-  function box(w, h, d, m, x, y, z, parent, b = 0.006, soft = 1) {
-    b = Math.min(b, w * 0.3, h * 0.3, d * 0.3);
-    let g;
-    if (b > 0.002) {
-      const s = new T.Shape(), a = w / 2 - b, c = h / 2 - b;
-      s.moveTo(-a, -c); s.lineTo(a, -c); s.lineTo(a, c); s.lineTo(-a, c);
-      g = new T.ExtrudeGeometry(s, { depth: d - b * 2, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: soft });
-      g.translate(0, 0, -(d - b * 2) / 2);
-    } else g = new T.BoxGeometry(w, h, d);
-    scaleUV(g, 0.8);
-    return add(g, m, x, y, z, parent);
-  }
-  const cushion = (w, h, d, m, x, y, z, parent) => box(w, h, d, m, x, y, z, parent, 0.05, 5);
-  const cyl = (a, b, h, m, x, y, z, parent, n = 20) => add(new T.CylinderGeometry(a, b, h, n), m, x, y, z, parent);
-  const ball = (r, m, x, y, z, parent) => add(new T.SphereGeometry(r, 18, 12), m, x, y, z, parent);
-  const lathe = (points, m, x, y, z, parent) => add(new T.LatheGeometry(points.map(p => new T.Vector2(...p)), 28), m, x, y, z, parent);
-  function plane(w, h, m, x, y, z, ry = 0, parent = root) {
-    const o = add(new T.PlaneGeometry(w, h), m, x, y, z, parent);
-    o.rotation.y = ry;
-    o.castShadow = false;
-    return o;
-  }
-  function painted(w, h, draw) {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d');
-    draw(g, w, h);
-    const t = new T.CanvasTexture(c);
-    t.anisotropy = 4;
-    t.pen = g;
-    return t;
-  }
+const FLAT_X = 0;
+function buildFlat(kit) {
+  const { T, M, std, pbr, glowing, rnd, root, scene, solid, wall, blocker, block, add, box, cushion, cyl, ball, lathe, plane, painted, drain, tiles, frame, makeDoor, shutDoor, windowAt, glass, rain } = kit;
 
   // ---- Walls. Doorways are gaps with a lintel above.
   const a = M.wall, c = M.corr;
@@ -161,18 +50,6 @@ function buildFlat(scene) {
   wall(-5.6, -5.32, -1.04, -5.2, a);
   wall(4.82, -4.32, 4.94, -0.12, a);                                           // kitchen
   wall(1.04, -4.32, 4.82, -4.2, a);
-  const tiles = painted(256, 256, g => {
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-      const s = (i + j) % 2 ? 150 : 84, v = s + rnd(-8, 8);
-      g.fillStyle = `rgb(${v},${v - 5},${v - 18})`;
-      g.fillRect(i * 64, j * 64, 64, 64);
-      g.fillStyle = 'rgba(20,16,10,.5)';
-      g.fillRect(i * 64, j * 64, 64, 2);
-      g.fillRect(i * 64, j * 64, 2, 64);
-    }
-    for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(30,22,10,${rnd(0.12)})`; g.fillRect(rnd(256), rnd(256), rnd(1, 5), rnd(1, 4)); }
-  });
-  tiles.wrapS = tiles.wrapT = T.RepeatWrapping;
   const flatPiece = (x0, z0, x1, z1, m, y0, y1, size) => { wall(x0, z0, x1, z1, m, {}, y0, y1, size); };
   flatPiece(-4.6, 0, 4.5, 2.3, M.carpet, -0.1, 0, 1.6);
   flatPiece(-5.7, -5.3, 0.97, 0, M.floor, -0.1, 0, 1.5);
@@ -184,19 +61,6 @@ function buildFlat(scene) {
   flatPiece(0.97, -6.82, 3.36, -4.3, std({ map: tiles, roughness: 0.35 }), -0.1, 0, 0.9);
   flatPiece(1.04, -6.82, 3.36, -5.32, M.ceil, 2.7, 2.8, 2.4);
 
-  // Frames round doorways. axis: the way the wall runs.
-  function frame(x, z, w, axis, m = M.wood, depth = 0.072) {
-    const t = 0.085, turn = new T.Group();
-    turn.position.set(x, 0, z);
-    if (axis === 'z') turn.rotation.y = Math.PI / 2;
-    root.add(turn);
-    for (const k of [-1, 1]) {
-      for (const s of [-1, 1]) box(t, 2.16, 0.03, m, s * (w / 2 + t / 2 - 0.012), 1.08, k * depth, turn);
-      box(w + t * 2, t, 0.034, m, 0, 2.14, k * (depth + 0.001), turn);
-      box(0.02, 2.1, depth * 2, m, k * (w / 2 - 0.004), 1.05, 0, turn);
-    }
-    box(w, 0.02, depth * 2, m, 0, 2.095, 0, turn);
-  }
   frame(0, -0.06, 1, 'x');
   frame(-0.97, -2.55, 1.3, 'z', M.woodL, 0.082);
   frame(0.97, -1.85, 1.1, 'z', M.woodL, 0.082);
@@ -205,41 +69,7 @@ function buildFlat(scene) {
   frame(-1.6, 2.26, 0.9, 'x');
   frame(2, 2.26, 0.9, 'x');
 
-  // ---- Doors: panelled leaf, hinge at zero, front towards +z
-  const plate = (text, name) => painted(256, 128, (g, w, h) => {
-    const q = g.createLinearGradient(0, 0, w, h);
-    q.addColorStop(0, '#c9a65c'); q.addColorStop(0.5, '#8d6d31'); q.addColorStop(1, '#b8954d');
-    g.fillStyle = q; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4a3512'; g.lineWidth = 4; g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#1d1406'; g.textAlign = 'center';
-    g.font = '800 76px "Arial Narrow", sans-serif';
-    g.fillText(text, 128, name ? 74 : 90);
-    if (name) { g.font = '600 28px sans-serif'; g.fillText(name, 128, 106); }
-  });
-  function makeDoor(w, m, label, name) {
-    const g = new T.Group(), d = 0.045;
-    box(w, 2.08, d, m, w / 2, 1.045, 0, g, 0.004);
-    for (const k of [-1, 1]) {
-      for (const [y, h] of [[0.52, 0.7], [1.5, 0.86]]) for (const cx of [0.28, 0.72]) {
-        const pw = w * 0.34;
-        for (const s of [-1, 1]) {
-          box(0.022, h, 0.014, m, w * cx + s * pw / 2, y, k * (d / 2 + 0.004), g, 0.005);
-          box(pw + 0.022, 0.022, 0.014, m, w * cx, y + s * h / 2, k * (d / 2 + 0.004), g, 0.005);
-        }
-        box(pw - 0.09, h - 0.09, 0.012, m, w * cx, y, k * (d / 2 + 0.002), g, 0.005);
-      }
-      box(0.055, 0.2, 0.007, M.brass, w - 0.075, 1.02, k * (d / 2 + 0.004), g, 0.002);
-      const knob = lathe([[0, 0], [0.012, 0], [0.011, 0.028], [0.027, 0.036], [0.031, 0.052], [0.024, 0.066], [0, 0.07]], M.brass, w - 0.075, 1.05, k * (d / 2 + 0.006), g);
-      knob.rotation.x = k * Math.PI / 2;
-      cyl(0.017, 0.017, 0.012, M.brass, w - 0.075, 1.2, k * (d / 2 + 0.005), g).rotation.x = Math.PI / 2;
-    }
-    if (label) {
-      plane(0.19, 0.095, std({ map: plate(label, name), roughness: 0.4 }), w / 2, 1.72, d / 2 + 0.0125, 0, g);
-      cyl(0.011, 0.011, 0.012, M.brass, w / 2, 1.56, d / 2 + 0.006, g).rotation.x = Math.PI / 2;
-      cyl(0.006, 0.006, 0.014, M.black, w / 2, 1.56, d / 2 + 0.007, g).rotation.x = Math.PI / 2;
-    }
-    return g;
-  }
+  // ---- Doors
   // Doors that move: 4C and the bedroom.
   const leaf = makeDoor(1, M.door, '4C', 'M. Doyle');
   leaf.position.set(-0.5, 0, -0.045);
@@ -265,61 +95,9 @@ function buildFlat(scene) {
     blocker(0, 0, -0.03, 0.9, 2.08, 0.03, 0x6b5a48, g);
     homes[label] = { x, leaf: g, open: 0, want: false };
   }
-  // Doors that only stand in the wall: x, z of the middle, turn: which way they face.
-  function shutDoor(x, z, turn, w, m, label) {
-    const g = new T.Group(), t = 0.085, leaf = makeDoor(w, m, label);
-    g.position.set(x, 0, z);
-    g.rotation.y = turn;
-    leaf.position.set(-w / 2, 0, 0.012);
-    g.add(leaf);
-    for (const k of [-1, 1]) box(t, 2.16, 0.05, m, k * (w / 2 + t / 2), 1.08, 0.015, g);
-    box(w + t * 2, t, 0.054, m, 0, 2.14, 0.015, g);
-    root.add(g);
-  }
   shutDoor(-3, 0, 0, 0.9, M.wood, '4B');
   shutDoor(3.1, 0, 0, 0.9, M.wood, '4D');
 
-  // ---- Windows with rain running down the glass
-  const drops = Array.from({ length: 70 }, () => [rnd(256), rnd(320), rnd(0.5, 1.6)]);
-  const rainPicture = painted(256, 320, () => {});
-  function rain(t) {
-    const g = rainPicture.pen, q = g.createLinearGradient(0, 0, 0, 320);
-    q.addColorStop(0, '#04070b'); q.addColorStop(1, '#0d161c');
-    g.fillStyle = q; g.fillRect(0, 0, 256, 320);
-    for (const [x, y, r, color] of [[30, 200, 34, '90,74,40'], [88, 150, 26, '60,72,84'], [170, 215, 40, '98,72,34'], [222, 130, 22, '54,66,80'], [130, 262, 30, '80,40,32']]) {
-      const b = g.createRadialGradient(x, y, 1, x, y, r);
-      b.addColorStop(0, `rgba(${color},.6)`); b.addColorStop(0.35, `rgba(${color},.25)`); b.addColorStop(1, `rgba(${color},0)`);
-      g.fillStyle = b; g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    for (const [x, y, v] of drops) {
-      const b = (y + t * 70 * v) % 345 - 15, side = h => x + Math.sin(h * 0.05 + x) * 1.5;
-      g.strokeStyle = `rgba(150,176,188,${0.08 + v * 0.1})`; g.lineWidth = v;
-      g.beginPath(); g.moveTo(side(b), b); g.lineTo(side(b + 14 * v), b + 14 * v); g.stroke();
-    }
-    rainPicture.needsUpdate = true;
-  }
-  rain(0);
-  const glass = new T.MeshBasicMaterial({ map: rainPicture, color: 0x777777 });
-  function windowAt(x, y, z, ry, curtains) {
-    const g = new T.Group();
-    g.position.set(x, y, z);
-    g.rotation.y = ry;
-    root.add(g);
-    plane(1.1, 1.3, glass, 0, 0, 0.012, 0, g);
-    for (const k of [-0.58, 0.58]) box(0.08, 1.42, 0.07, M.white, k, 0, 0.025, g);
-    box(0.035, 1.3, 0.05, M.white, 0, 0, 0.02, g);
-    for (const k of [-0.68, 0.68]) box(1.24, 0.08, 0.07, M.white, 0, k, 0.025, g);
-    box(1.1, 0.03, 0.045, M.white, 0, 0.1, 0.02, g);
-    box(1.36, 0.035, 0.2, M.white, 0, -0.73, 0.1, g);
-    if (!curtains) return;
-    for (const s of [-1, 1]) {
-      const cloth = new T.PlaneGeometry(0.46, curtains, 30, 1), p = cloth.attributes.position;
-      for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 58) * 0.028);
-      cloth.computeVertexNormals();
-      add(cloth, M.curtain, s * 0.76, 0.78 - curtains / 2, 0.15, g);
-    }
-    cyl(0.012, 0.012, 2.1, M.brass, 0, 0.8, 0.15, g).rotation.z = Math.PI / 2;
-  }
   windowAt(3.22, 1.66, -4.2, 0, 0);
   windowAt(-5.6, 1.55, -2.7, Math.PI / 2, 2.2);
   windowAt(-3.2, 1.55, -8.1, Math.PI / 2, 2.2);
@@ -794,7 +572,6 @@ function buildFlat(scene) {
   // ---- Bathroom. Somebody cleaned themselves up here.
   const drape = { open: 0, want: false };                                      // the curtain round the bath
   const drapeCloth = new T.Group();
-  const drain = (w, h, draw) => new T.MeshStandardMaterial({ map: painted(w, h, draw), transparent: true, depthWrite: false, roughness: 0.25, polygonOffset: true, polygonOffsetFactor: -2 });
   const jacket = new T.Group();
   {
     const wet = painted(256, 256, g => {
@@ -928,29 +705,8 @@ function buildFlat(scene) {
     m.rotation.x = -Math.PI / 2;
   }
 
-  // ---- Other places, far off to the side (motel.js, bar.js)
-  const kit = { T, M, std, pbr, glowing, rnd, root, scene, wall, blocker, block, solid, walls, add, box, cushion, cyl, ball, lathe, plane, painted, drain, tiles, frame, makeDoor, shutDoor, windowAt };
-  const places = { motel: buildMotel(kit), bar: buildBar(kit), precinct: buildPrecinct(kit), road: buildRoad(kit) };
-  const away = p => Object.values(places).find(q => Math.abs(p.x - q.X) < 50);          // the place this point belongs to, if it is not the building of 4C
-
-  // ---- Lights that belong to the building. Their shadows are drawn only when something moves, one light a frame.
-  // Only three of them burn at a time, those that can be seen from where the officer is: every lamp costs time on every pixel,
-  // and a changing number of them would make the graphics card stop and prepare all materials again.
-  function pointLight(color, power, reach, x, y, z) {
-    const l = new T.PointLight(color, power, reach, 1.5);
-    l.position.set(x, y, z);
-    l.castShadow = true;
-    l.shadow.mapSize.set(1024, 1024);
-    l.shadow.bias = -0.002;
-    l.shadow.normalBias = 0.035;                       // or surfaces lit at a low angle get stripes
-    l.shadow.autoUpdate = false;
-    l.shadow.needsUpdate = true;
-    l.power4 = power;
-    l.presence = 1;                                    // fades to 0 while another light takes its place
-    l.dirty = false;
-    scene.add(l);
-    return l;
-  }
+  // ---- Second part, after world.js has merged the still pieces: lights, doors, things to use
+  function wire({ pointLight, swingDoor, things, look, hear, redraw }) {
   const tube = pointLight(0xe3e8c8, 0.5, 8, 1.5, 2.45, 1.1);
   const lamp = pointLight(0xffc98a, 0, 7, 3.02, 1.78, -2.2);                    // over the kitchen table
   const street = pointLight(0x7f9bc8, 0.07, 6, -5.25, 1.75, -2.7);             // what comes in through the window
@@ -960,14 +716,9 @@ function buildFlat(scene) {
   const bathLamp = pointLight(0xdfe6cf, 0.45, 5, 2.15, 2.5, -5.35);
   bathLamp.on = false;
   const visitor = pointLight(0xffd2a0, 0.8, 4.5, 0, 1.98, 2.27);                   // in the doorway of a neighbour who has opened
-  const lights = [tube, lamp, street, carLight, yard, bedLamp, bathLamp, visitor], burning = [tube, carLight, street];
+  const lights = [tube, lamp, street, carLight, yard, bedLamp, bathLamp, visitor];
   lamp.power4 = 0.85;
-  for (const l of lights) if (!burning.includes(l)) { l.visible = false; l.presence = 0; }
-  const redraw = () => { for (const l of lights) l.dirty = true; };
   function chooseLights(officer) {
-    // The first three that apply, most important first: the room's own, then whatever shines in through open doors.
-    const far = away(officer);
-    if (far) return far.choose(officer).concat(far.lights).filter((l, i, all) => l && all.indexOf(l) === i).slice(0, 3);
     const at = whereIs(officer), out = front.open > 0;
     const kitchen = lamp.on && lamp, bed = bedroom.open > 0 && bedLamp, bath = bathroom.open > 0 && bathLamp.on && bathLamp;
     const list = {
@@ -976,137 +727,14 @@ function buildFlat(scene) {
       bath: [bathLamp.on && bathLamp, ...(bathroom.open > 0 ? [kitchen, bed, out && tube] : [])],
       flat: officer.x < -0.97 ? [out && tube, kitchen, bed, street] : [out && tube, kitchen, bed, bath, street]
     }[at];
-    return [...new Set([...list, street, yard, tube, bedLamp].filter(Boolean))].slice(0, 3);
-  }
-  let bolt = 0;
-  function moveLights(dt, time, officer) {
-    const wanted = chooseLights(officer);
-    burning.forEach((l, i) => {
-      if (wanted.includes(l)) { l.presence = Math.min(1, l.presence + dt * 8); return; }
-      l.presence -= dt * 8;
-      if (l.presence > 0) return;
-      const next = wanted.find(w => !burning.includes(w));
-      l.visible = false;
-      l.presence = 0;
-      next.visible = true;
-      // It takes over the shadow map too, and draws its own shadows into it: a map for every lamp would fill the graphics memory.
-      next.shadow.map = l.shadow.map;
-      l.shadow.map = null;
-      next.shadow.needsUpdate = true;
-      next.dirty = false;
-      burning[i] = next;
-    });
-    for (const l of burning) l.intensity = l.power4 * l.presence;
-    // Lightning: two quick flashes in the windows.
-    bolt = Math.max(0, bolt - dt);
-    const flash = bolt > 0.4 || (bolt > 0.06 && bolt < 0.28) ? Math.min(1, bolt * 3) : 0;
-    street.intensity *= 1 + 13 * flash;
-    yard.intensity *= 1 + 13 * flash;
-    for (const name in places) { places[name].moon.intensity *= 1 + 9 * flash; places[name].dim(); }
-    glass.color.setScalar(0.47 + 1.6 * flash);
-    if (!lamp.on) lamp.intensity = 0;
-    if (!bathLamp.on) bathLamp.intensity = 0;
-    if (Math.sin(time * 37) * Math.sin(time * 5.3) * Math.sin(time * 0.71) > 0.72) tube.intensity *= 0.45;     // a tired tube
-    const stale = burning.find(l => l.dirty);
-    if (stale) {
-      stale.dirty = false;
-      stale.shadow.needsUpdate = true;
-      burning.push(burning.splice(burning.indexOf(stale), 1)[0]);              // the others first next time
-    }
-  }
-  setTimeout(redraw, 500);
-
-  // ---- Fewer, bigger meshes: everything fixed is merged by material, separately for each part of the map,
-  // so that a part behind a shut door need not be drawn. What stands on a border belongs to 'all'.
-  const parts = { landing: [], flat: [], bedroom: [], bath: [], homes: [], all: [] };
-  for (const name in places) for (const part of places[name].parts) parts[part] = [];
-  function partOf(g) {
-    g.computeBoundingBox();
-    const { min, max } = g.boundingBox;
-    const far = away(min);
-    if (far) return far.partOf(min, max);
-    if (min.z > 2.25) return 'homes';
-    if (min.x > 0.95 && max.z < -4.25) return 'bath';
-    return min.z > -0.05 ? 'landing' : max.z < -5.28 && max.x < 0.98 ? 'bedroom' : min.z > -5.25 && max.z < -0.1 ? 'flat' : 'all';
-  }
-  // Materials that differ only in colour become one, with the colour kept in the geometry: fewer separate things to draw.
-  const shared = new Map();
-  function share(m) {
-    if (!m.isMeshStandardMaterial) return m;
-    const key = [m.map, m.normalMap, m.roughnessMap].map(t => t ? t.uuid : '').concat(m.roughness, m.metalness, m.side).join();
-    if (!shared.has(key)) {
-      const one = m.clone();
-      one.color.set(0xffffff);
-      one.vertexColors = true;
-      one.shadowSide = T.DoubleSide;                    // walls stop light at the side it comes from, or it leaks out along the corners
-      shared.set(key, one);
-    }
-    return shared.get(key);
-  }
-  function merge(group) {
-    group.updateMatrixWorld(true);
-    const back = group.matrixWorld.clone().invert(), lots = new Map(), gone = [];
-    group.traverse(o => {
-      if (!o.isMesh || o.userData.keep) return;
-      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-      g.applyMatrix4(back.clone().multiply(o.matrixWorld));
-      const part4 = group === root ? partOf(g) : 'all';
-      const many = Array.isArray(o.material), pieces = many ? o.geometry.groups : [{ start: 0, count: g.attributes.position.count, materialIndex: 0 }];
-      for (const part of pieces) {
-        const own = many ? o.material[part.materialIndex] : o.material, m = share(own), key = m.uuid + o.castShadow + part4;
-        if (!lots.has(key)) lots.set(key, { m, part4, shadow: o.castShadow, list: [] });
-        lots.get(key).list.push([g, part.start, part.count, own.color]);
-      }
-      gone.push(o);
-    });
-    for (const o of gone) o.parent.remove(o);
-    const made = [];
-    for (const { m, part4, shadow, list } of lots.values()) {
-      const total = list.reduce((n, l) => n + l[2], 0), g = new T.BufferGeometry();
-      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
-        const data = new Float32Array(total * size);
-        let at = 0;
-        for (const [from, start, count] of list) { data.set(from.attributes[name].array.subarray(start * size, (start + count) * size), at); at += count * size; }
-        g.setAttribute(name, new T.BufferAttribute(data, size));
-      }
-      if (m.vertexColors) {
-        const data = new Float32Array(total * 3);
-        let at = 0;
-        for (const [, , count, color] of list) for (let i = 0; i < count; i++, at += 3) color.toArray(data, at);
-        g.setAttribute('color', new T.BufferAttribute(data, 3));
-      }
-      const mesh = new T.Mesh(g, m);
-      mesh.castShadow = shadow;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-      made.push(mesh);
-      parts[part4].push(mesh);
-    }
-    return made;
-  }
-  const shootable = [...merge(root), ...merge(leaf), ...merge(bedLeaf), ...merge(bathLeaf), ...Object.values(homes).flatMap(h => merge(h.leaf)), ...merge(drapeCloth), ...closet.leaves.flatMap(merge), ...Object.values(places).flatMap(q => q.leaves).flatMap(merge), ...liftLeaves.flatMap(merge), ...Object.values(places).flatMap(q => q.hits || [])];
-
-  // ---- Doors that move
-  const hear = (name, options) => { if (sound && sound.play) sound.play(name, options); };
-  // held, aside: what stops the officer with the door shut and open; way: where nobody may stand while it shuts.
-  const swinging = [];
-  function swingDoor(leaf, knob, max, turn, held, aside, way) {
-    const d = { open: 0, want: false, leaf, max, turn, held, aside, at4: solid.push(held) - 1, moving: false };
-    d.thing = { at: () => leaf.localToWorld(new T.Vector3(knob, 1.15, 0)), text: () => d.want ? 'Close' : 'Open', use(officer) {
-      if (d.want && officer.x > way[0] && officer.x < way[2] && officer.z > way[1] && officer.z < way[3]) return;
-      d.want = !d.want;
-      if (d.want) hear('door_open', { volume: 0.5 });
-      hear('hinge', { volume: d.want ? 0.22 : 0.12, delay: 0.2 });
-    } };
-    swinging.push(d);
-    return d;
+    return [...list, street, yard, tube, bedLamp];
   }
   const front = swingDoor(leaf, 0.75, 1.62, open => open, [-0.5, -0.09, 0.5, 0, 2.1], [-0.55, -1.08, -0.44, -0.06, 2.1], [-0.9, -1.4, 0.9, 0.35]);
   const bedroom = swingDoor(bedLeaf, 0.68, 1.85, open => Math.PI - open, [-0.45, -5.31, 0.45, -5.21, 2.1], [0.42, -6.16, 0.78, -5.32, 2.1], [-0.9, -6.6, 0.9, -4.85]);
   const bathroom = swingDoor(bathLeaf, 0.5, 1.5, open => Math.PI / 2 - open, [0.92, -5.1, 1.02, -4.4, 2.1], [1.04, -4.5, 1.72, -4.33, 2.1], [0.2, -5.4, 1.85, -4]);
   const homeOpen = () => Object.values(homes).some(h => h.open > 0);
-  function whereIs(p) { const far = away(p); return far ? far.whereIs(p) : p.z > 0 ? 'landing' : p.x > 0.97 && p.z < -4.26 ? 'bath' : p.z < -5.26 ? 'bedroom' : 'flat'; }
-  function moveDoors(dt) {
+  function whereIs(p) { return p.z > 0 ? 'landing' : p.x > 0.97 && p.z < -4.26 ? 'bath' : p.z < -5.26 ? 'bedroom' : 'flat'; }
+  function moveOwn(dt) {
     for (const h of Object.values(homes)) {
       const goal = h.want ? 1.15 : 0;
       if (h.open === goal) continue;
@@ -1124,16 +752,6 @@ function buildFlat(scene) {
       drapeCloth.scale.set(1 - 0.78 * k, 1, 1 + k * 0.9);
       redraw();
     }
-    for (const d of swinging) {
-      const goal = d.want ? d.max : 0;
-      if (d.open === goal) continue;
-      d.open += Math.sign(goal - d.open) * Math.min(Math.abs(goal - d.open), dt * (d.want ? 0.5 + 1.3 * Math.sin(Math.min(1, d.open / d.max) * Math.PI) : 2.2));
-      d.leaf.rotation.y = d.turn(d.open);
-      if (!d.open) hear('door_close', { volume: 0.6 });
-      d.leaf.updateMatrixWorld(true);
-      solid[d.at4] = d.open < 1.15 ? d.held : d.aside;
-      redraw();
-    }
     const goal = closet.want ? 1.5 : 0;
     if (closet.open !== goal) {
       closet.open += Math.sign(goal - closet.open) * Math.min(Math.abs(goal - closet.open), dt * (closet.want ? 0.35 + 1.5 * Math.sin(Math.min(1, closet.open / 1.5) * Math.PI) : 2));
@@ -1142,25 +760,17 @@ function buildFlat(scene) {
       redraw();
     }
   }
-  parts.bedroom.push(...closet.leaves);
-  parts.bath.push(drapeCloth);
-  let shown = '';
-  function showParts(officer) {
+  function see(officer) {
     const at = whereIs(officer);
-    const far = away(officer), see = far ? far.see(officer) : {
+    return {
       landing: at === 'landing' || front.open > 0,
       flat: at === 'flat' || (at === 'landing' ? front : at === 'bath' ? bathroom : bedroom).open > 0,
       bath: at === 'bath' || bathroom.open > 0,
       homes: at === 'landing' && homeOpen(),
       bedroom: at === 'bedroom' || (bedroom.open > 0 && (at === 'flat' || at === 'bath' || front.open > 0))
     };
-    const now = Object.values(see).join();
-    if (now === shown) return;
-    shown = now;
-    for (const name in parts) if (name !== 'all') for (const o of parts[name]) o.visible = !!see[name];
-    redraw();
   }
-  const things = [
+  things.push(
     front.thing, bedroom.thing,
     { at: () => closet.want ? new T.Vector3(-2.05, 1.15, -5.5) : new T.Vector3(-2.6, 1.15, -6.16), text: () => closet.want ? 'Close wardrobe' : 'Open wardrobe', use() {
       closet.want = !closet.want;
@@ -1171,11 +781,8 @@ function buildFlat(scene) {
     { at: () => new T.Vector3(1.05, 1.25, -5.28), text: () => 'Light switch', use() { bathLamp.on = !bathLamp.on; hear(bathLamp.on ? 'switch_on' : 'switch_off', { volume: 0.8 }); } },
     { at: () => new T.Vector3(drape.want ? 3.05 : 2.35, 1.2, -5.93), text: () => drape.want ? 'Close curtain' : 'Open curtain', use() { drape.want = !drape.want; hear('grip_1', { volume: 0.5, rate: 0.7 }); hear('hinge', { volume: 0.06, rate: 1.8 }); } },
     ...[['4A', -1.6, 2.2], ['4E', 2, 2.2], ['4B', -3, 0], ['4D', 3.1, 0]].map(([label, x, z]) => ({ at: () => new T.Vector3(x, 1.35, z), text: () => 'Knock', use() { talk.knock(label); } }))
-  ];
-  // How much building light there is where the officer stands, 0..1. In the dark nothing can be found without a flashlight.
+  );
   function brightness(p) {
-    const far = away(p);
-    if (far) return far.brightness(p);
     const at = whereIs(p);
     if (at === 'bath') return bathLamp.on ? 0.6 : 0;
     if (at === 'bedroom') return 0.3;
@@ -1184,8 +791,6 @@ function buildFlat(scene) {
     return p.x < -0.9 ? 0 : (lamp.on ? 0.25 : 0) + (front.open > 0.8 && p.z > -2.5 ? 0.2 : 0);
   }
 
-  // Things to look at: where, and which clue of case.js.
-  const look = (id, x, y, z, seen = () => true) => things.push({ at: () => new T.Vector3(x, y, z), reach: 2.3, seen: () => seen() && (glow > 0 || brightness(body) > 0.2), text: () => CASE.clues[id].name, use() { talk.look(id); } });
   look('blood', 2.42, 0, -0.95);
   look('cups', 2.75, 0.84, -2.15);
   look('knife', 4.47, 1.05, -4);
@@ -1197,14 +802,6 @@ function buildFlat(scene) {
   if (CASE.truth === 'husband') look('trace', 2.35, 0.25, -6.33, () => drape.open > 0.7);
   else if (CASE.truth === 'brother') look('trace', 1.95, 0, -5.1);
   else look('trace', 2.82, 0.28, -4.52);
-
-  for (const name in places) {
-    const q = Object.assign(places[name], places[name].wire({ pointLight, swingDoor, things, look, hear }));
-    lights.push(...q.lights);
-    for (const l of q.lights) { l.visible = false; l.presence = 0; }
-    parts[q.parts[0]].push(q.rain, ...(q.kept || []));     // kept: what a place has built outside the merged map
-    for (const [part, o] of q.also || []) parts[part].push(o);
-  }
 
   // ---- The lift. It brings the officer up once, then waits on this floor; the doors close behind him.
   const liftShut = [4.5, 0.6, 4.6, 1.6, 2.1], nowhere = [99, 99, 99, 99, 0], liftAt = solid.push(liftShut) - 1;
@@ -1265,93 +862,46 @@ function buildFlat(scene) {
   }
   lamp.on = false;
 
-  // Is there a wall or a shut door between the eye and a thing? The last few centimetres do not count: things hang on walls.
-  function hidden(eye, way, far) {
-    const shut = swinging.filter(d => d.open < 0.6).map(d => d.held);
-    if (lift.slide < 0.5) shut.push(liftShut);
-    const from = eye.toArray(), step = way.toArray(), end = far - 0.08;
-    return [...walls, ...shut.map(b => [b[0], 0, b[1], b[2], b[4], b[3]])].some(b => {
-      let near = 0, last = end;
-      for (let i = 0; i < 3; i++) {
-        if (Math.abs(step[i]) < 1e-6) { if (from[i] < b[i] || from[i] > b[i + 3]) return false; continue; }
-        const p = (b[i] - from[i]) / step[i], q = (b[i + 3] - from[i]) / step[i];
-        near = Math.max(near, Math.min(p, q));
-        last = Math.min(last, Math.max(p, q));
-      }
-      return near < last;
-    });
-  }
-
-  // What the officer is looking at within arm's reach.
-  function lookedAt(eye, way) {
-    let best = null, score = 0.88;
-    for (const t of things) {
-      const to = t.at().sub(eye), far = to.length();
-      if (far > (t.reach || 1.7) || t.seen && !t.seen()) continue;
-      const s = to.divideScalar(far).dot(way);
-      if (s > score && !hidden(eye, to, far)) { score = s; best = t; }
-    }
-    return best;
-  }
-
-  function nearest(box, x, z) { return [Math.max(box[0], Math.min(box[2], x)), Math.max(box[1], Math.min(box[3], z))]; }
   let nextRain = 0;
   return {
-    shootable, blockers, lamp, homes, whereIs, folk: Object.assign({}, ...Object.values(places).map(q => q.folk)),
+    lights, lamp, homes, whereIs, see, brightness, choose: chooseLights, also: [...closet.leaves.map(g => ['bedroom', g]), ['bath', drapeCloth]],
+    closed: () => lift.slide < 0.5 ? [liftShut] : [],
     get doors() { return { front: front.open > 0, bedroom: bedroom.open > 0, bathroom: bathroom.open > 0, closet: closet.want, drape: drape.want }; },
-    lightning() { bolt = 0.5; },
-    redraw, switchLamp, lookedAt, desk: places.precinct.desk,
-    get loaded() { return !loading; },                  // all pictures are in
-    // Calls draw once with the three lamps that burn, every shadow drawn anew.
-    allShadows(draw) {
-      for (const l of burning) l.shadow.needsUpdate = true;
-      draw();
-    },
-    // Moves a standing body out of walls and furniture.
-    push(p, radius) {
-      for (let pass = 0; pass < 2; pass++) for (const box of solid) {
-        const [x, z] = nearest(box, p.x, p.z), dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz);
-        if (far >= radius) continue;
-        if (far > 1e-5) { p.x = x + dx / far * radius; p.z = z + dz / far * radius; continue; }
-        const out = [[p.x - box[0], -1, 0], [box[2] - p.x, 1, 0], [p.z - box[1], 0, -1], [box[3] - p.z, 0, 1]].sort((a, b) => a[0] - b[0])[0];
-        p.x += out[1] * (out[0] + radius);
-        p.z += out[2] * (out[0] + radius);
-      }
-    },
-    inside: (x, y, z) => solid.some(b => y < b[4] && x > b[0] && x < b[2] && z > b[1] && z < b[3]),
-    brightness,
     get riding() { return lift.ride >= 0 && lift.ride < RIDE - 0.7; },
     // How far the ride pushes the officer down or up, in metres: heavier at the start, lighter at the stop.
     get sway() {
-      const far = away(body);
-      if (far) return far.ground ? far.ground(body) : 0;
       if (lift.ride < 0) return 0;
       const hit = (at, size) => { const t = lift.ride - at; return t > 0 ? size * Math.sin(Math.min(1, t / 0.9) * Math.PI) : 0; };
       return lift.way * (hit(0.05, -0.022) + hit(RIDE - 1.6, 0.02)) + (this.riding ? Math.sin(lift.ride * 13) * 0.0006 : 0);
     },
     // From the street: the officer stands in the lift, facing its doors, and it goes up.
-    ride() {
+    arrived() {
       if (lift.ride >= 0 || lift.floor !== 1) return;
       Object.assign(lift, { ride: 0, way: 1 });
       shaft.visible = true;
-      body.set(5.45, 0, 1.1);
-      camera.rotation.set(0, Math.PI / 2, 0);
-      belt.show();
-    },
-    // From the car: the officer stands beside it.
-    arriveAt(name) {
-      body.set(places[name].arrive[0], 0, places[name].arrive[1]);
-      camera.rotation.set(0, 0, 0);
-      belt.show();
-      redraw();
     },
     update(dt, time, officer) {
-      for (const name in places) places[name].rain.material.uniforms.time.value = time;
       moveLift(dt, officer);
-      moveDoors(dt);
-      showParts(officer);
-      moveLights(dt, time, officer);
+      moveOwn(dt);
       if (time > nextRain && officer.z < 1.2 && (front.open > 0 || officer.z < 0)) { rain(time); nextRain = time + 0.11; }
+    },
+    dim(flash, time) {
+      street.intensity *= 1 + 13 * flash;
+      yard.intensity *= 1 + 13 * flash;
+      glass.color.setScalar(0.47 + 1.6 * flash);
+      if (!lamp.on) lamp.intensity = 0;
+      if (!bathLamp.on) bathLamp.intensity = 0;
+      if (Math.sin(time * 37) * Math.sin(time * 5.3) * Math.sin(time * 0.71) > 0.72) tube.intensity *= 0.45;     // a tired tube
     }
+  };
+  }
+  function partOf(min, max) {
+    if (min.z > 2.25) return 'homes';
+    if (min.x > 0.95 && max.z < -4.25) return 'bath';
+    return min.z > -0.05 ? 'landing' : max.z < -5.28 && max.x < 0.98 ? 'bedroom' : min.z > -5.25 && max.z < -0.1 ? 'flat' : 'all';
+  }
+  return {
+    X: FLAT_X, parts: ['landing', 'flat', 'bedroom', 'bath', 'homes'], partOf, folk: {}, wire, arrive: [5.45, 1.1], facing: Math.PI / 2,
+    leaves: [leaf, bedLeaf, bathLeaf, ...Object.values(homes).map(h => h.leaf), drapeCloth, ...closet.leaves, ...liftLeaves]
   };
 }

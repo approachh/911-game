@@ -26,26 +26,10 @@ function placeKit(kit, X) {
     kit.blocker(0, 0, -0.03, width, 2.08, 0.03, 0x7fa0a0, g);
     leaves[name] = g;
   }
-  // The patrol car, waiting. Its nose points to -x, or with turn = 0 to -z.
-  function patrolCar(x, z, turn = Math.PI / 2) {
-    const g = group(x, 0, z, turn), white = std({ color: 0xb9bcbd, roughness: 0.3 }), dark = std({ color: 0x0d0e11, roughness: 0.22, metalness: 0.2 }), pane = std({ color: 0x06080b, roughness: 0.1 });
-    const side = (points, width, m) => { const s = new T.ExtrudeGeometry(new T.Shape(points.map(p => new T.Vector2(...p))), { depth: width - 0.1, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 3 }); s.translate(0, 0, -(width - 0.1) / 2); s.rotateY(-Math.PI / 2); return kit.add(s, m, 0, 0, 0, g); };
-    side([[-2.35, 0.32], [-2.38, 0.72], [-2.1, 0.86], [-1.05, 0.95], [1.5, 0.97], [2.25, 0.9], [2.36, 0.6], [2.32, 0.34]], 1.78, dark);
-    side([[-1.05, 0.95], [-0.38, 1.4], [0.75, 1.42], [1.5, 0.97]], 1.5, pane);
-    side([[-0.42, 1.38], [-0.34, 1.45], [0.72, 1.47], [0.82, 1.38]], 1.42, white);
-    for (const s of [-1, 1]) {
-      box(0.012, 0.5, 1.95, white, s * 0.892, 0.66, 0.1, g, 0);
-      const word = plane(1.5, 0.3, std({ color: 0xffffff, transparent: true, map: painted(512, 100, c => { c.fillStyle = '#1c3f7d'; c.font = `700 84px ${FONT}`; c.textAlign = 'center'; c.fillText('POLICE', 256, 80); }) }), s * 0.901, 0.7, 0.1, s * Math.PI / 2, g);
-      word.receiveShadow = true;
-      for (const z of [-0.36, 0.55]) box(0.05, 0.42, 0.05, dark, s * 0.72, 1.18, z, g).rotation.z = s * 0.3;
-      box(0.014, 0.025, 0.16, dark, s * 0.9, 0.86, -0.1, g, 0);
-      for (const z of [-1.5, 1.42]) { const t = cyl(0.34, 0.34, 0.22, M.black, s * 0.8, 0.34, z, g, 28); t.rotation.z = Math.PI / 2; const hub = cyl(0.19, 0.19, 0.235, M.steelD, s * 0.8, 0.34, z, g, 20); hub.rotation.z = Math.PI / 2; }
-      box(0.36, 0.13, 0.05, glowing(0xcfd6dd), s * 0.64, 0.68, -2.37, g, 0.01);
-      box(0.32, 0.13, 0.05, glowing(0x6a0f0c), s * 0.66, 0.72, 2.35, g, 0.01);
-      kit.ball(0.1, dark, s * 1, 0.99, -0.82, g).scale.set(1.1, 0.7, 0.6);
-      box(0.56, 0.1, 0.24, std({ color: s < 0 ? 0x16389a : 0x8a1512, roughness: 0.15 }), s * 0.32, 1.55, 0.1, g, 0.02);
-    }
-    const [a, b] = turn ? [2.45, 0.95] : [0.95, 2.45];
+  // The patrol car, waiting (cars.js). Its nose points to -x, or with turn = 0 to -z. lit: its lamps are on; unit: '17', '08', '14' or '31'.
+  function patrolCar(x, z, turn = Math.PI / 2, look) {
+    buildCruiser(kit, group(x, 0, z, turn), look);
+    const [a, b] = turn ? [2.52, 0.95] : [0.95, 2.52];
     stop(x - a, z - b, x + a, z + b, 1.4, 0x0d0e11);
   }
   // Rain over a yard or a street, between these edges.
@@ -65,4 +49,68 @@ function placeKit(kit, X) {
   }
   const doorOf = (swingDoor, leaf, hinge, z, width) => swingDoor(leaf, width - 0.22, width < 0.8 ? 1.5 : 1.62, open => open, [X + hinge, z - 0.05, X + hinge + width, z + 0.05, 2.1], [X + hinge - 0.05, z - width - 0.04, X + hinge + 0.06, z - 0.02, 2.1], [X + hinge - 0.4, z - 1.35, X + hinge + width + 0.4, z + 0.4]);
   return { w, box, soft, cyl, flat, stop, group, FONT, asphalt, leaves, leafAt, patrolCar, rainOver, doorOf };
+}
+
+// What places in the open country are made of (road.js, county6.js): ground, plants, glows. night: the group for all that is not merged
+// with the building; rnd: the place's own row of chance numbers, so that it looks the same every time.
+function landKit(kit, night, rnd) {
+  const { T, painted } = kit;
+  // A surface from rows of points; leave: quads that are left out.
+  function surface(rows, uv = () => [0, 0], leave = () => false) {
+    const g = new T.BufferGeometry(), p = [], u = [], index = [], n = rows[0].length;
+    rows.forEach((row, i) => row.forEach((v, j) => { p.push(...v); u.push(...uv(v, i, j)); }));
+    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < n; j++) if (!leave(i, j)) { const a = i * n + j; index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(u, 2));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    return g;
+  }
+  const line = (from, to, step) => { const l = []; for (let v = from; v < to; v += step) l.push(v); return l.concat(to); };
+  const tiled = (w, h, draw) => { const t = painted(w, h, draw); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t; };
+  const speck = (g, w, h, n, colors, most) => { for (let i = 0; i < n; i++) { g.fillStyle = colors[Math.floor(rnd(colors.length))]; const s = rnd(1, most); g.fillRect(rnd(w), rnd(h), s, s * rnd(0.6, 1.2)); } };
+  // Leaves take light as if they faced whoever looks: a flashlight always finds them, a lamp behind them leaves them black.
+  function leafMaterial(leafy) {
+    const leafM = new T.MeshPhongMaterial({ map: leafy, alphaTest: 0.35, side: T.DoubleSide, specular: 0x000000, shininess: 1 });
+  leafM.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal = normalize(normalize(vViewPosition) + 0.45 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+  };
+    return leafM;
+  }
+  // Flat cards standing or lying, [cell, width, height, x, y, z, turn, lying].
+  const cardsOf = CELL => function cards(list) {
+    const p = [], n = [], u = [], index = [];
+    for (const [cell, w, h, x, y, z, turn = 0, lying = 0] of list) {
+      const [a, b, c, d] = CELL[cell], m = new T.Matrix4().makeRotationFromEuler(new T.Euler(lying, turn, 0, 'YXZ')), at = p.length / 3;
+      for (const [i, j] of [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]]) { const v = new T.Vector3(i * w, (lying ? j - 0.5 : j) * h, 0).applyMatrix4(m); p.push(v.x + x, v.y + y, v.z + z); n.push(i * 0.5, 0.8, 0.3); u.push(i < 0 ? a : c, j ? d : b); }
+      index.push(at, at + 1, at + 2, at + 2, at + 1, at + 3);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(u, 2));
+    g.setIndex(index);
+    return g;
+  };
+  // The same thing many times: at is a list of [x, y, z, turn, width, height, shade].
+  function many(geometry, m, at, shadow) {
+    const o = new T.InstancedMesh(geometry, m, at.length), d = new T.Object3D(), c = new T.Color();
+    at.forEach(([x, y, z, turn, w, h = w, shade = 1], i) => { d.position.set(x, y, z); d.rotation.y = turn; d.scale.set(w, h, w); d.updateMatrix(); o.setMatrixAt(i, d.matrix); o.setColorAt(i, c.setScalar(shade)); });
+    o.frustumCulled = false;
+    o.castShadow = !!shadow;
+    o.receiveShadow = shadow !== null;                       // null: neither throws nor catches one
+    night.add(o);
+    return o;
+  }
+  const round = painted(128, 128, g => { const q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.12, 'rgba(255,255,255,.55)'); q.addColorStop(0.4, 'rgba(255,255,255,.12)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); });
+  function glow(color, size, x, y, z, power = 1, fog = true) {
+    const s = new T.Sprite(new T.SpriteMaterial({ color, map: round, blending: T.AdditiveBlending, depthWrite: false, opacity: power, fog: false }));
+    s.position.set(x, y, z);
+    s.scale.setScalar(size);
+    night.add(s);
+    return s;
+  }
+  // The light hanging in the wet air
+  const beamM = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+    vertexShader: 'varying float along; varying vec3 n, eye; void main() { along = uv.y; n = normalMatrix * normal; vec4 p = modelViewMatrix * vec4(position, 1.0); eye = -p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'varying float along; varying vec3 n, eye; void main() { float soft = pow(abs(dot(normalize(n), normalize(eye))), 2.5); gl_FragColor = vec4(0.9, 0.95, 1.0, 0.05 * soft * along * along); }' });
+  return { surface, line, tiled, speck, leafMaterial, cardsOf, many, round, glow, beamM };
 }

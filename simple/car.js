@@ -1,26 +1,31 @@
-// The patrol car: where the officer sits between places, and chooses on the laptop (laptop.js) where to go next.
-// It is a scene of its own with its own camera; while car.active nothing of the building is drawn or moved.
+// The patrol car: where the officer sits between places, and chooses on the laptop (laptop.js) where to go next. The way there is
+// shown on the county map (travel.js). The car is a scene of its own with its own camera. Outside the windows is either the place it
+// has been parked in (outside(), home.parked), or, for places without that, a city street that belongs to this scene; where Chapter 1
+// begins it is the edge of the town (suburb.js).
 const car = (() => {
   const T = THREE, street = new T.Scene(), eye = new T.PerspectiveCamera(82, 1, 0.03, 170);
   const rnd = (a, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const NIGHT = 0x05070c;
-  street.background = new T.Color(NIGHT);
+  const NIGHT4 = street.background = new T.Color(NIGHT);
   street.fog = new T.Fog(NIGHT, 14, 105);
 
-  // ---- Where one can go. minutes: how long the drive takes on the clock; map: place on the laptop's map, 0..1.
+  // ---- Where one can go. Where they are in the county, and how long a drive takes on the clock: county.js.
   // known: when the address appears; built: whether there is anything to walk into yet.
   const lead = (truth, note) => () => CASE.truth === truth && talk.known(note);
   const PLACES = {
-    '4C': { name: 'Apartment 4C', address: '212 Alder Street', map: [0.42, 0.36], minutes: 4, known: () => true, built: true,
+    '4C': { name: 'Apartment 4C', address: '212 Alder Street', known: () => true, built: true,
       why: () => beenIn4C ? 'Megan Doyle and her son Noah are missing. Neighbours are still up.' : 'CALL 0417, 03:02. Shouting, a scream, something heavy fell. Caller: R. Kessler, 4A.' },
-    garage: { name: 'Canal Street Auto', address: '40 Canal Street', map: [0.74, 0.6], minutes: 11, known: () => lead('husband', 'leon_trace')() || talk.known('m_receipt'), why: () => talk.known('leon_trace') ? 'Leon Marsh: Paul Doyle works here, and sleeps here.' : 'Paul Doyle dropped a receipt from here in room 6.' },
-    bar: { name: 'The Lock Bar', address: '71 Canal Street', map: [0.6, 0.78], minutes: 9, built: true, known: () => talk.known('calls') || lead('brother', 'leon_trace')(), why: () => talk.known('calls') ? 'Megan\'s last call tonight, at 2:24, was to this bar.' : 'Leon Marsh: Danny Reyes is always in this bar.' },
-    motel: { name: 'Starlite Motel', address: 'Route 9', map: [0.86, 0.16], minutes: 24, built: true, known: () => talk.known('suitcase') || lead('staged', 'leon_case')(), why: () => talk.known('suitcase') ? 'Megan\'s suitcase: a receipt for room 6, two nights, paid in cash.' : 'A matchbook on Leon Marsh\'s shelf came from here.' },
-    precinct: { name: '4th Precinct', address: 'Harbor Avenue', map: [0.2, 0.78], minutes: 6, built: true, known: () => true, why: () => 'Your desk, and coffee.' }
+    garage: { name: 'Canal Street Auto', address: '40 Canal Street', known: () => lead('husband', 'leon_trace')() || talk.known('m_receipt'), why: () => talk.known('leon_trace') ? 'Leon Marsh: Paul Doyle works here, and sleeps here.' : 'Paul Doyle dropped a receipt from here in room 6.' },
+    bar: { name: 'The Lock Bar', address: '71 Canal Street', built: true, known: () => talk.known('calls') || lead('brother', 'leon_trace')(), why: () => talk.known('calls') ? 'Megan\'s last call tonight, at 2:24, was to this bar.' : 'Leon Marsh: Danny Reyes is always in this bar.' },
+    motel: { name: 'Starlite Motel', address: 'Route 9', built: true, known: () => talk.known('suitcase') || lead('staged', 'leon_case')(), why: () => talk.known('suitcase') ? 'Megan\'s suitcase: a receipt for room 6, two nights, paid in cash.' : 'A matchbook on Leon Marsh\'s shelf came from here.' },
+    road: { name: 'Route 9', address: 'North of town, in the woods', built: true, known: () => story.knows('road'), why: () => 'Two lanes through the woods. Closed to traffic further north.' },
+    county6: { name: 'County Road 6', address: 'East of town, open fields', built: true, known: () => story.knows('county6'), why: () => 'The search for Unit 23. Sergeant Whelan is in command.' },
+    patrol: { name: 'Mill Road', address: 'Gas station, northern edge of town', known: () => false },       // only where a night on patrol begins
+    precinct: { name: '4th Precinct', address: 'Harbor Avenue', built: true, known: () => true, why: () => 'Your desk, and coffee.' }
   };
-  let at = 'precinct', to = null, from = null, beenIn4C = false;
-  const listed = () => Object.keys(PLACES).filter(k => PLACES[k].known());
+  let at = START === 'car' ? CHAPTER.at : 'precinct', to = null, from = null, beenIn4C = false;
+  const listed = () => Object.keys(PLACES).filter(k => home.onMap(k) && PLACES[k].known());
 
   // ---- Helpers
   const std = (color, roughness = 0.75, metalness = 0, more = {}) => new T.MeshStandardMaterial({ color, roughness, metalness, ...more });
@@ -65,7 +70,9 @@ const car = (() => {
     return m;
   }
 
-  // ---- The street. It slides past the car: PIECES pieces of SEG metres go round and round.
+  // ---- The street the car stands in, in PIECES pieces of SEG metres. Everything out there is in `town`.
+  const town = new T.Group();
+  street.add(town);
   const SEG = 30, PIECES = 5;
   const brick = ['#2b2422', '#26282b', '#2f2a24', '#232629'];
   function front(lampsAt) {                                  // a row of houses: what it looks like, what shines in it, and where the lamps light it (0..1)
@@ -165,7 +172,7 @@ const car = (() => {
   });
   asphalt.wrapS = asphalt.wrapT = T.RepeatWrapping;
   asphalt.repeat.set(1, 170 / SEG);
-  const road = put(new T.PlaneGeometry(12.5, 170), std(0xffffff, 0.42, 0.1, { map: asphalt }), -1.75, 0, -55, street);
+  const road = put(new T.PlaneGeometry(12.5, 170), std(0xffffff, 0.42, 0.1, { map: asphalt }), -1.75, 0, -55, town);
   road.rotation.x = -Math.PI / 2;
 
   const paint = [0x191b20, 0x2a1214, 0x1b2430, 0x34363a, 0x23251f].map(c => std(c, 0.3, 0.3)), darkGlass = std(0x05070a, 0.12), rubber = std(0x0a0a0b, 0.9);
@@ -187,7 +194,7 @@ const car = (() => {
   const pieces = [], atKerb = [];                            // atKerb: cars parked on the right; those in the way of the patrol car are not shown
   for (let i = 0; i < PIECES; i++) {
     const p = new T.Group();
-    street.add(p);
+    town.add(p);
     pieces.push(p);
     for (const s of [-1, 1]) {
       const x = s < 0 ? -11.5 : 8;
@@ -214,16 +221,8 @@ const car = (() => {
     }
   }
   const signal = new T.Group();                              // the glow of the city above the roofs
-  street.add(signal);
+  town.add(signal);
   glowAt(0x3a3340, 130, 10, 8, -160, signal, 0.5).material.fog = false;
-
-  // Somebody driving the other way now and then.
-  const other = new T.Group();
-  for (const x of [-0.62, 0.62]) { glowAt(0xe9efff, 1.3, x, 0.7, 0, other); smear(0xdfe6ff, 0.7, 9, x, 4.5, other, 0.4); }
-  parked(0, -2.4, other);
-  other.position.set(-3.7, 0, -200);
-  street.add(other);
-  let nextOther = 2;
 
   // ---- What stands at each place, on the right side of the road.
   const signs = [];
@@ -249,7 +248,7 @@ const car = (() => {
     inner.rotation.y = -Math.PI / 2;                         // inside: x along the street, z out to the road
     g.add(inner);
     g.visible = false;
-    street.add(g);
+    town.add(g);
     houses[name] = g;
     build(inner);
   }
@@ -375,17 +374,21 @@ const car = (() => {
   rainShape.setAttribute('position', new T.BufferAttribute(rainAt, 3));
   rainShape.setAttribute('end4', new T.BufferAttribute(end4, 1));
   const rain = new T.LineSegments(rainShape, new T.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { time: { value: 0 }, run: { value: 0 }, speed: { value: 0 } },
-    vertexShader: `attribute float end4; uniform float time, run, speed; varying float a;
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { time: { value: 0 } },
+    vertexShader: `attribute float end4; uniform float time; varying float a;
       void main() { vec3 p = position; float h = fract(p.x * 7.31 + p.z * 3.17);
-        p.y = mod(p.y - time * (7.0 + 2.0 * h), 7.0); p.z = -22.0 + mod(p.z + 22.0 + run, 19.4);
-        p.y += end4 * 0.22; p.z -= end4 * 0.022 * speed; p.x += end4 * 0.02;
+        p.y = mod(p.y - time * (7.0 + 2.0 * h), 7.0); 
+        p.y += end4 * 0.22; p.x += end4 * 0.02;
         a = (0.07 + 0.2 * smoothstep(3.0, 0.5, p.y) * smoothstep(4.0, 1.0, abs(p.x))) * (0.5 + h);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
     fragmentShader: 'varying float a; void main() { gl_FragColor = vec4(vec3(0.75, 0.8, 0.9) * a, 1.0); }'
   }));
   rain.frustumCulled = false;
   street.add(rain);
+
+  // Where Chapter 1 begins: the edge of the town instead of the city street. Built only when the game starts there.
+  let suburb = at === 'patrol' ? buildSuburb({ T, std, put, box, cyl, picture, glowAt, smear, sign, parked, window4, FONT }) : null;
+  if (suburb) street.add(suburb.view);
 
   // ---- The car itself. The officer sits on the left; the nose points to -z.
   const cabin = new T.Group();
@@ -418,6 +421,7 @@ const car = (() => {
     return o;
   };
   // What a mirror on this side shows: the street behind, lamps in a row.
+  const mirrors = [];                                        // they show lamps of the town: almost dark where there are none
   const behind = s => picture(256, 256, g => {
     const sky = g.createLinearGradient(0, 40, 0, 220);
     sky.addColorStop(0, '#0b0f18'); sky.addColorStop(0.5, '#141620'); sky.addColorStop(0.52, '#0d0e11'); sky.addColorStop(1, '#17181b');
@@ -471,6 +475,7 @@ const car = (() => {
     shell.scale.set(1.12, 0.72, 0.6);
     const face4 = put(new T.CircleGeometry(0.09, 36), new T.MeshBasicMaterial({ map: behind(s) }), 0, 0, 0.0515, out);
     face4.scale.set(1.06, 0.66, 1);
+    mirrors.push(face4);
     put(new T.TorusGeometry(0.0915, 0.006, 8, 40), black, 0, 0, 0.048, out).scale.set(1.06, 0.68, 1);
     bar([s * 0.8, 0.94, -0.83], [s * 0.94, 0.965, -0.8], 0.05, 0.028, skin);
   }
@@ -485,6 +490,7 @@ const car = (() => {
     g.fillStyle = '#030405'; for (let x = 0; x < 256; x += 9) g.fillRect(x, 0, 2, 56);                                                // the cage behind the seats
   }) }), 0, 1.36, TOP - 0.045, cabin);
   inMirror.rotation.set(0.1, -0.25, 0);
+  mirrors.push(inMirror);
   box(0.07, 0.05, 0.06, black, 0.2, 1.39, TOP - 0.08, cabin);                                                                        // the car's own camera
   put(new T.CircleGeometry(0.003, 8), new T.MeshBasicMaterial({ color: 0xff3020 }), 0.215, 1.39, TOP - 0.049, cabin);
 
@@ -675,16 +681,7 @@ const car = (() => {
   for (const x of [-0.11, 0.11]) cyl(0.007, 0.007, 0.05, plastic, x, 0.001, -0.002, lid, 12).rotation.z = Math.PI / 2;
   const page4 = put(new T.PlaneGeometry(0.31, 0.31 * H / W), new T.MeshBasicMaterial({ color: 0xb4b4b4 }), 0, 0.111, 0.0005, lid);
   laptop.attach(page4);
-  let carOnMap = [...PLACES.precinct.map];
-  const route = (a, b) => [a, [b[0], a[1]], b];
-  function along(line, t) {                                  // the point t (0..1) of the way
-    const parts = line.slice(1).map((p, i) => Math.hypot(p[0] - line[i][0], p[1] - line[i][1]));
-    let left = t * parts.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < parts.length; i++) {
-      if (left <= parts[i] || i === parts.length - 1) { const k = parts[i] ? Math.min(1, left / parts[i]) : 0; return line[i].map((v, j) => v + (line[i + 1][j] - v) * k); }
-      left -= parts[i];
-    }
-  }
+  let carOnMap = [...COUNTY.places[at]], setOut = 0;       // setOut: what the clock showed when the drive began
   // ---- Rain on the glass. Drops gather where the wipers have not just passed.
   const wipe = { period: 5, sweep: 1.5, angle: 1.75 }, arms = [[-0.62, 0.62], [0.06, 0.6]];       // arms: where they turn, how long they are
   const wet = [];
@@ -748,7 +745,8 @@ const car = (() => {
   });
 
   // ---- Light. The lamp that is being passed shines in from above; its shadows run through the car.
-  street.add(new T.HemisphereLight(0x465470, 0x1c1814, 0.5));
+  const sky = new T.HemisphereLight(0x465470, 0x1c1814, 0.5);
+  street.add(sky);
   const lampLight = new T.SpotLight(0xffb464, 0, 26, 0.75, 0.7, 1);
   lampLight.castShadow = true;
   lampLight.shadow.mapSize.set(1024, 1024);
@@ -763,16 +761,16 @@ const car = (() => {
   pageLight.position.set(-0.02, 1.0, -0.3);
   const beacon = new T.PointLight(0x2f62ff, 0, 34, 1.2);
   beacon.position.set(0.5, 3.6, -7);
-  street.add(lampLight, beacon);
+  street.add(lampLight);
+  street.add(beacon);                                       // not in `town`: with one light less every material would be made anew
   cabin.add(lampLight.target, beams, beams.target, pageLight);
   cabin.traverse(o => { if (o.isMesh && !o.material.isShaderMaterial && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
   page4.castShadow = false;
 
   // ---- What happens
   let active = START === 'car', mode = 'seat', leaning = 0, yaw = -0.12, pitch = -0.08;
-  let gone = 0, speed = 0, run = 0, trip = 0, wipeTime = 0, lampZ = 0, heading = 0, stops = [0];           // stops: where along the road the car stood last and will stand next
-  const KERB = 3.2, leads = new Set(['4C', 'precinct']);     // KERB: how far to the right it parks
-  const TRIP = 12, UP = 3.5, DOWN = 4, FAST = 13, WAY = FAST * (TRIP - (UP + DOWN) / 2);
+  let wipeTime = 0, lampZ = 0;
+  const KERB = 3.2, leads = new Set(['4C', 'precinct', 'road', 'county6']);     // KERB: how far to the right it parks
   const caption = Object.assign(document.createElement('div'), { id: 'where' }), curtain = Object.assign(document.createElement('div'), { id: 'curtain' });
   document.body.append(caption, curtain);
   let captionFor = 0, busy = false;
@@ -780,62 +778,105 @@ const car = (() => {
     caption.replaceChildren(Object.assign(document.createElement('b'), { textContent: big }), small);
     captionFor = seconds;
   }
-  function blackout(then) {                                  // the picture goes dark, something changes, it comes back
+  function blackout(then) {                                  // the picture goes dark, something changes, perhaps after a wait, it comes back
     if (busy) return;
     busy = true;
     curtain.classList.add('on');
-    setTimeout(() => { then(); setTimeout(() => { curtain.classList.remove('on'); busy = false; }, 250); }, 550);
+    setTimeout(async () => {
+      try { await then(); } catch (e) { console.error(e); tell('This place did not load', e.message, 8); }
+      setTimeout(() => { curtain.classList.remove('on'); busy = false; }, 250);
+    }, 550);
   }
   const hear = (name, options) => { if (sound && sound.play) sound.play(name, options); };
   function stopKeys() { for (const k in keys) keys[k] = false; aiming = false; }
 
   const who = { name: 'car', screen: page4, leave: 'SIT BACK', close() { mode = 'seat'; }, go(place) { if (place !== at) drive(place); } };
+  // The game begins here: close to the laptop, as at the desk. Once the officer has signed in, back into the seat.
+  let opening = 0;
+  function begin() {
+    mode = 'laptop';
+    leaning = 1;
+    opening = 1.8;
+    laptop.show(who, 0);
+  }
+  function settleIn(dt) {
+    if (opening <= 0 || !laptop.signed || (opening -= dt) > 0) return;
+    if (mode !== 'laptop' || laptop.tab !== 0) return;       // already busy with it
+    laptop.hide();
+    mode = 'seat';
+  }
+  const locked = place => !story.may.drive(place);          // the story does not let the officer go there now
   function drive(place) {
+    if (busy || locked(place)) return;
     laptop.pick(place);
     laptop.show(who, 1);
-    laptop.hide();
-    from = at;
-    to = place;
-    trip = 0;
-    gone = 0;
-    mode = 'drive';
-    stops = [run, run + WAY];
+    blackout(async () => {
+      laptop.hide();
+      mode = 'drive';
+      from = at;
+      to = place;
+      setOut = running();
+      travel.begin(from, to, PLACES[to].name);
+      home.sit(false);
+      stopKeys();
+      setTimeout(load, 900);                                 // when the map can be seen: building a place takes a moment
+    });
+  }
+  // The clock follows the unit on the map: a drive takes exactly the minutes the laptop has promised, the seconds of watching it included.
+  const onClock = share => passTime(COUNTY.minutes(from, to) * share - (running() - setOut) / 60000);
+  async function load() {
+    try {
+      if (PLACES[to].built) { await home.enter(to); home.sit(!!home.parked); await kindle([scene, camera], [near, camera, 1]); if (home.place.fresh) warmPlace(); }
+      travel.ready = true;
+    } catch (e) {
+      console.error(e);
+      tell('This place did not load', e.message, 8);
+      blackout(() => { travel.end(); to = from = null; mode = 'seat'; });
+    }
   }
   function arrive() {
-    passTime(PLACES[to].minutes * (1 - Math.min(1, trip / TRIP)));
-    run += WAY - gone;
-    at = to;
-    to = from = null;
-    speed = 0;
-    gone = 0;
+    blackout(() => {
+      onClock(1);
+      travel.end();
+      at = to;
+      to = from = null;
+      sitDown();
+      carOnMap = [...COUNTY.places[at]];
+      tell(PLACES[at].name, PLACES[at].built ? PLACES[at].address : 'You can only look at it from outside: this place is still being made.', PLACES[at].built ? 5 : 9);
+    });
+  }
+  // Is the car parked in the place itself, so that this is what the windows show?
+  const outside = () => mode !== 'drive' && home.at === at && home.parked;
+  function sitDown() {
     mode = 'seat';
-    carOnMap = [...PLACES[at].map];
-    tell(PLACES[at].name, PLACES[at].built ? PLACES[at].address : 'You can only look at it from outside: this place is still being made.', PLACES[at].built ? 5 : 9);
+    yaw = -0.12;
+    pitch = -0.08;
+    if (home.at === at) home.sit(!!home.parked);
+    if (outside()) body.set(home.parked.x, 0, home.parked.z);
+    lens.uniforms.exposure.value = outside() ? 3 : 2;
   }
   function getOut() {
     hear('car_open', { volume: 0.7, room: false });
-    blackout(() => {
+    blackout(async () => {
+      home.sit(false);
+      await home.arriveAt(at);
       hear('car_shut', { volume: 0.7, room: false });
       active = false;
       lens.uniforms.reading.value = 0;
       stopKeys();
       talk.forgetShots();
       prompt.classList.remove('on');
-      if (at !== '4C') return home.arriveAt(at);
-      beenIn4C = true;
-      home.ride();
+      if (at === '4C') beenIn4C = true;
     });
   }
   function getIn() {
+    if (home.at !== at) { at = home.at; carOnMap = [...COUNTY.places[at]]; }      // the game began somewhere else: ?start=
     blackout(() => {
       hear('car_open', { volume: 0.7, room: false });
       hear('car_shut', { volume: 0.7, room: false, delay: 0.9 });
       stopKeys();
       active = true;
-      mode = 'seat';
-      yaw = -0.12;
-      pitch = -0.08;
-      lens.uniforms.exposure.value = 2;
+      sitDown();
       pace.ceiling = 1;                                      // the car is lighter to draw than the building: full sharpness again
       pace.set(1);
     });
@@ -845,12 +886,12 @@ const car = (() => {
     page4.getWorldPosition(toPage).sub(eye.position).normalize();
     return eye.getWorldDirection(looking).dot(toPage) > 0.86;
   }
-  const canLeave = () => PLACES[at].built;
+  const canLeave = () => PLACES[at].built && story.may.leave;
   function use() {
     if (busy) return;
-    if (mode === 'drive') { if (trip > 1) blackout(arrive); }
+    if (mode === 'drive') travel.skip();
     else if (canLeave() && !atPage()) getOut();
-    else { mode = 'laptop'; laptop.show(who, 1); }
+    else { mode = 'laptop'; laptop.show(who, CHAPTER.old ? 1 : 0); }
   }
 
   // In the car the keys and the mouse belong to it, so this listens before everybody else (but after the notebook and the laptop).
@@ -868,18 +909,33 @@ const car = (() => {
   }, true);
 
   const seat = new T.Vector3(), near4 = new T.Vector3(), look4 = new T.Quaternion(), seatLook = new T.Quaternion(), turn4 = new T.Euler(0, 0, 0, 'YXZ');
+  // The place as the officer in the seat sees it: the same eye, put where the car stands.
+  const view = new T.PerspectiveCamera(80, 1, 0.05, 50), around = new T.Quaternion(), UP4 = new T.Vector3(0, 1, 0);
+  function lookOut() {
+    const { x, z, turn } = home.parked;
+    around.setFromAxisAngle(UP4, turn);
+    view.position.copy(eye.position).applyQuaternion(around).add(looking.set(x, 0, z));
+    view.quaternion.copy(around).multiply(eye.quaternion);
+    Object.assign(view, { fov: eye.fov, aspect: eye.aspect, far: camera.far });
+    view.updateProjectionMatrix();
+    return view;
+  }
   return {
-    scene: street, eye, getIn, PLACES, listed, tell,
+    lookOut,
+    scene: street, eye, getIn, begin, PLACES, listed, locked, tell,
+    get outside() { return active && !!outside(); },
+    get travels() { return active && travel.on; },
     get to() { return to; },
     get from() { return from; },
+    get left() { return to ? Math.max(0, COUNTY.minutes(from, to) * 60 - (running() - setOut) / 1000) : 0; },      // seconds of the clock
     get spot() { return carOnMap; },                         // on the laptop's map
     get been() { return beenIn4C; },
     get active() { return active; },
     get mode() { return mode; },
     get at() { return at; },
-    get speed() { return speed / FAST; },
+    get speed() { return !travel.on ? 0 : travel.ready ? 0.75 : 0.25; },              // for the sound of the engine
     turn(x, y) {
-      if (mode === 'laptop') return;
+      if (mode !== 'seat') return;
       yaw = Math.max(-1.45, Math.min(1.35, yaw - x * 0.002));
       pitch = Math.max(-1.2, Math.min(0.45, pitch - y * 0.002));
     },
@@ -895,66 +951,59 @@ const car = (() => {
       tell('New address: ' + PLACES[fresh].name, 'It is on the laptop in your car.', 8);
     },
     update(dt, time) {
-      if (mode === 'drive') {
-        const before = trip;
-        trip = Math.min(TRIP, trip + dt);
-        const smooth = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
-        speed = FAST * smooth(trip / UP) * smooth((TRIP - trip) / DOWN);
-        gone = Math.min(WAY, gone + speed * dt);
-        run += speed * dt;
-        passTime(PLACES[to].minutes * (trip - before) / TRIP);
-        carOnMap = along(route(PLACES[from].map, PLACES[to].map), gone / WAY);
-        if (trip >= TRIP) arrive();
+      settleIn(dt);
+      if (travel.on) {
+        const over = travel.update(dt, clockNow()), share = travel.share;
+        if (over && !busy) arrive();
+        onClock(share);
+        carOnMap = travel.spot;
+        prompt.classList.remove('on');
+        return;                                              // the map covers everything
       }
-      // The street
-      pieces.forEach((p, i) => { p.position.z = 30 - (((i * SEG - run) % (SEG * PIECES)) + SEG * PIECES) % (SEG * PIECES); });
-      asphalt.offset.y = (run / SEG) % 1;
-      for (const name in houses) {
-        const h = houses[name], z = name === (to || at) ? (to ? gone - WAY : 0) : name === from ? gone : null;
-        h.visible = z !== null && z < 45 && z > -115;
-        if (h.visible) h.position.z = z;
-      }
-      for (const c of atKerb) { const z = c.p.position.z + c.z; c.it.visible = !stops.some(s => { const d = z - (run - s); return d > -19 && d < 7; }); }
-      other.position.z += dt * (speed + 12);
-      if (other.position.z > 40 && (nextOther -= dt) < 0) { other.position.z = -150; nextOther = rnd(3, 14); }
+      const there = outside();
+      if (suburb && at !== 'patrol') { suburb.free([...paint, darkGlass, rubber, lens4, blob]); suburb = null; }
+      town.visible = !there && !suburb;
+      rain.visible = !there;
+      if (suburb) suburb.update(time);
+      for (const m of mirrors) m.material.color.setScalar(there && there.wild ? 0.06 : suburb ? 0.4 : 1);
+      street.background = there ? null : NIGHT4;
+      sky.intensity = there ? 0.4 : 0.5;
+      pieces.forEach((p, i) => { p.position.z = 30 - i * SEG; });
+      for (const name in houses) houses[name].visible = name === at;
+      for (const c of atKerb) { const z = c.p.position.z + c.z; c.it.visible = !(z > -19 && z < 7); }
       rain.material.uniforms.time.value = time;
-      rain.material.uniforms.run.value = run;
-      rain.material.uniforms.speed.value = speed;
       for (const s of signs) s.m.material.opacity = Math.sin(time * 31) * Math.sin(time * 4.7) * Math.sin(time * 0.9) > s.flicker * 0.75 ? 0.25 : 1;
 
-      // Out from the kerb, and back to it at the end. The road stays where it is; the car moves across it.
-      const ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, over = far => KERB * (to ? Math.max(1 - ease(far / 17), ease((far - WAY + 21) / 19)) : 1);
-      const was = heading, side = over(gone);
-      heading = to ? Math.atan(over(gone + 0.5) - over(gone - 0.5)) : 0;
-      cabin.position.x = side;
-      cabin.rotation.y = -heading;
-      wheel.rotation.z = speed / FAST * (Math.sin(time * 0.9) * 0.09 + Math.sin(time * 2.3) * 0.03) - (dt > 0 ? Math.max(-0.22, Math.min(0.22, (heading - was) / dt * 0.7)) : 0);
+      cabin.position.x = there ? 0 : KERB;
       moveArms();
 
       // Lamps on the right stand in the middle of each piece
       lampZ = pieces.map(p => p.position.z).reduce((a, b) => Math.abs(b + 7) < Math.abs(a + 7) ? b : a);
-      lampLight.position.set(3.4, 6.4, lampZ);
-      const passing = Math.max(0, 1 - Math.abs(lampZ + 7) / 15);
+      lampLight.position.set(...(suburb ? suburb.lamp : [3.4, 6.4, lampZ]));
+      const passing = there ? 0 : suburb ? 0.7 : Math.max(0, 1 - Math.abs(lampZ + 7) / 15);
       lampLight.intensity = 1.5 * passing * passing * (3 - 2 * passing);
-      const flash = (time * 1.6) % 1, call = (to || at) === '4C' && !beenIn4C;
+      const flash = (time * 1.6) % 1, call = at === '4C' && !beenIn4C;
       beacon.color.setHex(flash < 0.5 ? 0x2f62ff : 0xff2a20);
       beacon.intensity = call ? 1.5 * Math.max(0, Math.sin(flash * Math.PI * 4)) ** 2 : 0;
+      beacon.position.set(...(suburb ? suburb.canopy : [0.5, 3.6, -7]));
+      const blue = there && home.place.flash;                // a light bar behind the car: it fills the cabin and the mirrors
+      if (blue) { beacon.color.setHex(blue.color); beacon.intensity = 1.1 * blue.power; beacon.position.set(-0.5, 1.7, 7); for (const m of mirrors) m.material.color.setHex(blue.color).multiplyScalar(0.06 + 0.9 * blue.power); }
+      if (suburb) { beacon.color.setHex(0xdce8ee); beacon.intensity = 1.6; }        // the light under the canopy
 
       // Wipers: slow while standing
       wipeTime += dt;
-      const period = mode === 'drive' ? 2.4 : 5.5;
+      const period = 5.5;
       if (wipeTime > wipe.period) { wipeTime -= wipe.period; wipe.period = period; }
       const half = wipe.sweep / 2, bent = wipeTime < half ? wipeTime / half : wipeTime < wipe.sweep ? 2 - wipeTime / half : 0;
       for (const arm of wipers) arm.rotation.z = 0.06 + bent * wipe.angle;
       for (const m of wet) Object.assign(m.uniforms.time, { value: time }) && (m.uniforms.phase.value = wipeTime, m.uniforms.period.value = wipe.period, m.uniforms.shine.value = 0.5 + 0.9 * passing);
 
-      drawDials(speed * 2.24);
+      drawDials(0);
 
       // The officer: in the seat, or bent over the laptop
       leaning += ((mode === 'laptop' ? 1 : 0) - leaning) * Math.min(1, dt * 7);
-      const bump = speed / FAST;
-      seat.set(-0.38 + Math.sin(time * 7.1) * 0.0015 * bump, 1.16 + Math.sin(time * 1.5) * 0.002 + (Math.sin(time * 13.7) + Math.sin(time * 21.3)) * 0.0016 * bump, 0.02);
-      turn4.set(pitch, yaw, Math.sin(time * 5.3) * 0.0025 * bump);
+      seat.set(-0.38, 1.16 + Math.sin(time * 1.5) * 0.002, 0.02);
+      turn4.set(pitch, yaw, 0);
       cabin.updateMatrixWorld();
       cabin.localToWorld(seat);
       seatLook.setFromEuler(turn4).premultiply(cabin.quaternion);
@@ -968,7 +1017,7 @@ const car = (() => {
       eye.updateProjectionMatrix();
       eye.updateMatrixWorld();
 
-      const text = busy || mode === 'laptop' || document.pointerLockElement !== renderer.domElement ? '' : mode === 'drive' ? (trip > 1 ? 'Skip the drive' : '') : canLeave() && !atPage() ? 'Get out' : 'Use laptop';
+      const text = busy || mode === 'laptop' || document.pointerLockElement !== renderer.domElement ? '' : canLeave() && !atPage() ? 'Get out' : 'Use laptop';
       prompt.classList.toggle('on', !!text);
       if (text) prompt.lastChild.textContent = text;
     }

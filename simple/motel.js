@@ -291,5 +291,5 @@ function buildMotel(kit) {
   if (truth === 'brother') folk.danny = { at: [X + 4.95, -6.32], turn: 0, stand: [X + 4.95, -5.5], seen: ['room6', 'bath6'] };
   if (truth === 'brother') solid.push([X + 4.72, -6.5, X + 5.18, -6.14, 1.8]);
   const partOf = (min, max) => max.z > -0.09 ? 'motel' : max.x < X - 1 ? 'office' : 'room6';
-  return { X, parts: ['motel', 'office', 'room6'], partOf, leaves: Object.values(leaves), folk, wire, arrive: [X + 2.4, 4.4] };
+  return { X, parts: ['motel', 'office', 'room6'], partOf, leaves: Object.values(leaves), folk, wire, arrive: [X + 2.4, 4.4], parked: { x: X + 0.75, z: 4.7, turn: 0, box: [X + -0.55, 2.00, X + 2.05, 7.40] } };
 }

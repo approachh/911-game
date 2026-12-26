@@ -43,14 +43,12 @@ const laptop = (() => {
   }
 
   // ---- What is on the screen
-  const TABS = ['CASE', 'MAP', 'SETTINGS', 'KEYS'];
-  let tab = 0, row = 0, target = '4C', sure = false, host = null, signed = false, printed = '';
+  const TABS = [CHAPTER.old ? 'CASE' : 'CALL', 'MAP', 'SETTINGS', 'KEYS'];
+  let tab = 0, row = 0, target = CHAPTER.goal, sure = false, host = null, signed = false, printed = '';
   let zones = [], under = -1;
   const cursor = { x: W * 0.62, y: H * 0.5 }, screens = [];
-  const KEYS = [['W A S D', 'walk'], ['Shift / Alt', 'walk slowly / run'], ['Mouse', 'look around'], ['E', 'open, use, knock, talk'], ['N', 'notebook'], ['V', 'body camera or plain view'], ['Esc', 'let go of the mouse'],
+  const KEYS = [['W A S D', 'walk'], ['Shift / Alt', 'walk slowly / run'], ['Mouse', 'look around'], ['E', 'open, use, knock, talk'], ['N', 'notebook'], ['T', 'answer the radio'], ['V', 'body camera or plain view'], ['Esc', 'let go of the mouse'],
     ['1', 'pistol: draw, put away'], ['2', 'flashlight: take, put away'], ['F', 'light on, off'], ['Q', 'pistol ready, pistol down'], ['Right mouse', 'aim'], ['Left mouse', 'fire'], ['R', 'reload']];
-  const streets = [[0, 0.36, 1, 0.36], [0, 0.6, 1, 0.6], [0, 0.78, 1, 0.78], [0, 0.16, 1, 0.16], [0.2, 0, 0.2, 1], [0.42, 0, 0.42, 1], [0.6, 0, 0.6, 1], [0.74, 0, 0.74, 1], [0.86, 0, 0.86, 1]];
-  const route = (a, b) => [a, [b[0], a[1]], b];
   const g = page.getContext('2d');
   g.scale(1.5, 1.5);
   const write = (text, x, y, size, color = '#dfe7ee', weight = 400, align = 'left', most) => { g.font = `${weight} ${size}px ${FONT}`; g.textAlign = align; g.fillStyle = color; g.fillText(text, x, y, most); };
@@ -88,68 +86,96 @@ const laptop = (() => {
     sure = false;
   }
 
+  function drawRows(rows, y) {
+    for (const [a, b] of rows) {
+      write(a, 36, y, 17, '#8fb8f0', 600);
+      y = lines(b, 176, y, 360, 21, '#dfe7ee', 27) + 14;
+    }
+    return y;
+  }
+  const SHADE = { 'AVAILABLE': '#6fce8a', 'ASSIGNED': '#ffd45e', 'EN ROUTE': '#ffd45e', 'ON SCENE': '#6fa8ff' };
+  function drawCall() {                                      // what dispatch has for the officer
+    const { call, status } = story;
+    fill('#121c28', 16, 118, 540, 456);
+    write(call ? 'ACTIVE CALL' : 'NO ACTIVE CALL', 36, 152, 19, '#8fb8f0', 600);
+    write(call ? call.title : status, 36, 196, 34, call ? '#fff' : SHADE[status], 600);
+    let y = drawRows(call ? [['LOCATION', call.location + ', ' + status.toLowerCase()]]
+      : [['OFFICER', `${OFFICER.name}, ${OFFICER.badge}`], ['RANK', OFFICER.rank], ['UNIT', OFFICER.unit], ['ASSIGNMENT', OFFICER.duty], ['DEPARTMENT', OFFICER.house]], 246);
+    fill('#22344a', 36, y - 12, 500, 2);
+    if (!call) lines('On patrol. Dispatch will call you on the radio.', 36, y + 26, 500, 23, '#fff', 30);
+    else {
+      y = lines(call.text, 36, y + 20, 500, 20, '#dfe7ee', 26, 3) + 14;
+      write('TASKS', 36, y, 19, '#8fb8f0', 600);
+      const all = story.tasks, open = all.filter(t => !t.done), room = Math.floor((562 - y) / 31), past = all.filter(t => t.done).slice(-Math.max(0, room - open.length) || all.length);
+      for (const t of [...open, ...past].slice(0, room)) {              // what is still to do first, then what was done last
+        y += 31;
+        g.strokeStyle = t.done ? '#4c6f5a' : '#ffd45e'; g.lineWidth = 2; g.strokeRect(37, y - 15, 16, 16);
+        if (t.done) { g.strokeStyle = '#6fce8a'; g.beginPath(); g.moveTo(40, y - 8); g.lineTo(44, y - 3); g.lineTo(51, y - 14); g.stroke(); }
+        write(t.text, 66, y, 21, t.done ? '#7f95a8' : '#fff', t.done ? 400 : 600, 'left', 470);
+      }
+    }
+    drawNotes();
+  }
   function drawCase() {
-    const been = car.been, notes = talk.notes;
+    const been = car.been;
     fill('#121c28', 16, 118, 540, 456);
     write('INCIDENT 0417', 36, 158, 30, '#fff', 600);
     write('OPEN', 536, 158, 24, '#ffd45e', 600, 'right');
     write('212 Alder Street, apartment 4C', 36, 190, 21, '#a9b8c6');
-    let y = 236;
-    for (const [a, b] of [['CALL', '03:02, from R. Kessler in 4A'], ['REPORTED', 'Shouting, a scream, then something heavy fell'], ['LIVES THERE', 'Megan Doyle, 33. Her son Noah, 7'], ['OFFICER', 'Sgt. Ryan Hale, #2291']]) {
-      write(a, 36, y, 17, '#8fb8f0', 600);
-      y = lines(b, 176, y, 360, 21, '#dfe7ee', 27) + 14;
-    }
+    const y = drawRows([['CALL', '03:02, from R. Kessler in 4A'], ['REPORTED', 'Shouting, a scream, then something heavy fell'], ['LIVES THERE', 'Megan Doyle, 33. Her son Noah, 7'], ['OFFICER', `${OFFICER.name}, ${OFFICER.badge}`]], 236);
     fill('#22344a', 36, y - 12, 500, 2);
     lines(been ? 'Megan and Noah are missing. Find out what happened to them.' : 'Nobody has been there yet. Go and knock.', 36, y + 28, 500, 23, '#fff', 30);
+    drawNotes();
+  }
+  function drawNotes() {                                     // the right half of the first page
+    const notes = talk.notes;
     write('LATEST NOTES', 580, 144, 19, '#8fb8f0', 600);
     write(notes.length ? `${notes.length} in the notebook, N` : '', W - 18, 144, 18, '#7f95a8', 400, 'right');
-    y = 178;
+    let y = 178;
     for (const n of notes.slice(-5).reverse()) {
       if (y > 490) break;
       write(n.who || n.place || '', 580, y, 17, '#7f95a8');
       y = lines(n.text, 580, y + 24, 424, 20, '#dfe7ee', 25, 2) + 12;
     }
     if (!notes.length) lines('Nothing yet. What you see and hear is written down here.', 580, y, 420, 20, '#7f95a8', 26);
-    button(sure ? 'ALL NOTES WILL BE LOST. SURE?' : 'START A NEW CASE', 580, 530, 426, restart, row === 1);
+    button(sure ? 'ALL NOTES WILL BE LOST. SURE?' : CHAPTER.old ? 'START A NEW CASE' : 'START OVER', 580, 530, 426, restart, row === 1);
     button('WHERE TO GO', 580, 584, 426, () => open(1), row === 0);
   }
 
   function drawMap() {
-    const { PLACES, at, to, from, spot } = car, list = car.listed(), mx = 16, my = 118, mw = 540, mh = 456, P = p => [mx + p[0] * mw, my + p[1] * mh];
-    const goal = to || target;
+    const { PLACES, at, to, from, spot } = car, list = car.listed(), mx = 16, my = 118, mw = 540, mh = 456, goal = to || target;
+    // The county, from its western edge to the motel. All of it comes from county.js.
+    const X0 = 225, Y0 = 62, scale = mw / 1050, P = p => [mx + (p[0] - X0) * scale, my + (p[1] - Y0) * scale];
+    const trace = points => { g.beginPath(); points.forEach((p, i) => i ? g.lineTo(...P(p)) : g.moveTo(...P(p))); g.stroke(); };
     g.save();
     g.beginPath();
     g.rect(mx, my, mw, mh);
     g.clip();
-    fill('#16202b', mx, my, mw, mh);
-    g.strokeStyle = '#1f2d3b';
-    g.lineWidth = 3;
-    for (let i = 1; i < 14; i++) { g.beginPath(); g.moveTo(mx + i * 41, my); g.lineTo(mx + i * 41, my + mh); g.moveTo(mx, my + i * 41); g.lineTo(mx + mw, my + i * 41); g.stroke(); }
-    g.strokeStyle = '#1d4a6b';                               // the river
-    g.lineWidth = 28;
-    g.beginPath(); g.moveTo(...P([1.02, 0.44])); g.bezierCurveTo(...P([0.8, 0.5]), ...P([0.72, 0.68]), ...P([0.5, 0.69])); g.bezierCurveTo(...P([0.3, 0.7]), ...P([0.3, 0.95]), ...P([0.08, 1.05])); g.stroke();
-    for (const [w, c] of [[13, '#0f1720'], [9, '#3b4c5d']]) { g.strokeStyle = c; g.lineWidth = w; for (const [a, b, c4, d] of streets) { g.beginPath(); g.moveTo(...P([a, b])); g.lineTo(...P([c4, d])); g.stroke(); } }
-    write('ALDER ST', ...P([0.03, 0.342]), 15, '#7f95a8');
-    write('CANAL ST', ...P([0.03, 0.582]), 15, '#7f95a8');
-    write('HARBOR AVE', ...P([0.44, 0.84]), 15, '#7f95a8');
-    write('ROUTE 9', ...P([0.03, 0.142]), 15, '#7f95a8');
-    if (goal !== at) {
-      g.strokeStyle = '#4f93ff';
-      g.lineWidth = 7;
-      g.lineJoin = 'round';
-      g.beginPath();
-      route(PLACES[to ? from : at].map, PLACES[goal].map).forEach((p, i) => i ? g.lineTo(...P(p)) : g.moveTo(...P(p)));
-      g.stroke();
-    }
+    fill('#10181f', mx, my, mw, mh);
+    if (COUNTY.picture.naturalWidth) g.drawImage(COUNTY.picture, ...P([0, 0]), 1600 * scale, 1000 * scale);
+    g.lineJoin = g.lineCap = 'round';
+    for (const r of COUNTY.roads) { g.strokeStyle = r.kind === 'city' ? 'rgba(130,155,180,.5)' : 'rgba(130,155,180,.38)'; g.lineWidth = r.name ? 4 : 2.5; trace(r.points); }
+    for (const r of COUNTY.roads) if (r.name) write(r.name, ...P(r.label), 14, '#8fa5b8');
+    if (goal !== at && !car.locked(goal)) { g.strokeStyle = '#4f93ff'; g.lineWidth = 6; trace(COUNTY.way(to ? from : at, goal).points); }
     for (const k of list) {
-      const [x, y] = P(PLACES[k].map), on = k === goal;
-      g.beginPath(); g.arc(x, y, on ? 15 : 11, 0, 7); g.fillStyle = on ? '#4f93ff' : '#c8d3dc'; g.fill();
-      write(PLACES[k].name, x + (x > 400 ? -20 : 20), y + 6, 18, on ? '#fff' : '#c8d3dc', 600, x > 400 ? 'right' : 'left');
+      const [x, y] = P(COUNTY.places[k]), on = k === goal, off = car.locked(k) && k !== at, side = x > 400;
+      g.beginPath(); g.arc(x, y, on ? 12 : 9, 0, 7); g.fillStyle = off ? '#5d6b78' : on ? '#4f93ff' : '#c8d3dc'; g.fill();
+      write(PLACES[k].name, x + (side ? -18 : 18), y + 6, 18, off ? '#8294a5' : on ? '#fff' : '#c8d3dc', 600, side ? 'right' : 'left');
       if (!to) zone(x - 24, y - 24, 48, 48, () => pick(k));
     }
+    // The other units, each where it is at this minute, and the way of those that drive
+    const TINT = { 'EN ROUTE': '#ffd45e', 'SEARCHING': '#c79bff', 'ON SCENE': '#6fa8ff', 'AVAILABLE': '#6fce8a', 'NO CONTACT': '#ff6a5a' };
+    for (const u of units.list) {
+      if (u.own || !u.spot) continue;
+      const [ux, uy] = P(u.spot), tint = TINT[u.status] || '#a9b8c6', beside = Math.hypot(u.spot[0] - spot[0], u.spot[1] - spot[1]) < 12;
+      if (u.to) { g.strokeStyle = tint; g.globalAlpha = 0.45; g.lineWidth = 2.5; g.setLineDash([3, 7]); trace([u.spot, ...u.way.points.filter(p => p[2] > u.gone)]); g.setLineDash([]); g.globalAlpha = 1; }
+      const px = ux + (beside ? 18 : 0), py = uy + (beside ? 14 : 0);
+      fill('rgba(8,14,21,.85)', px - 15, py - 11, 30, 22); g.strokeStyle = tint; g.lineWidth = 2; g.strokeRect(px - 15, py - 11, 30, 22);
+      write(u.call, px, py + 6, 17, tint, 600, 'center');
+    }
     const [cx, cy] = P(spot);
-    g.beginPath(); g.moveTo(cx, cy - 18); g.lineTo(cx + 11, cy - 36); g.lineTo(cx - 11, cy - 36); g.closePath(); g.fillStyle = '#ffd45e'; g.fill();
-    write('CAR', cx, cy - 42, 16, '#ffd45e', 600, 'center');
+    g.beginPath(); g.moveTo(cx, cy - 14); g.lineTo(cx + 10, cy - 30); g.lineTo(cx - 10, cy - 30); g.closePath(); g.fillStyle = '#ffd45e'; g.fill();
+    write(units.list.length ? OFFICER.unit : 'CAR', cx, cy - 36, 16, '#ffd45e', 600, 'center');
     g.restore();
 
     const x = 580, w = W - x - 18, tall = 62;
@@ -159,11 +185,20 @@ const laptop = (() => {
       if (on) fill('#4f93ff', x, y, 6, tall);
       write(p.name, x + 20, y + 28, 24, '#fff', 600);
       write(p.address, x + 20, y + 52, 18, '#a9b8c6');
-      write(k === at && !to ? 'HERE' : p.minutes + ' min', x + w - 14, y + 52, 19, '#ffd45e', 600, 'right');
+      write(k === at && !to ? 'HERE' : COUNTY.minutes(to ? from : at, k) + ' min', x + w - 14, y + 52, 19, '#ffd45e', 600, 'right');
     });
-    lines(PLACES[goal].why(), x, 118 + list.length * (tall + 6) + 24, w, 20, '#dfe7ee', 26, 4);
+    const shut = goal !== at && !to && car.locked(goal);
+    lines(shut ? story.may.why : PLACES[goal].why(), x, 118 + list.length * (tall + 6) + 24, w, 20, '#dfe7ee', 26, units.list.length ? units.list.length > 6 ? 2 : 3 : 4);
+    const others = units.list.filter(u => !u.own), tall4 = others.length > 5 ? 30 : 36, top = 574 - others.length * tall4;
+    if (others.length) write('OTHER UNITS', x, top - 12, 17, '#8fb8f0', 600);
+    others.forEach((u, i) => {                               // call sign, officer, what they do, when they arrive
+      const y = top + i * tall4, tint = TINT[u.status] || '#a9b8c6';
+      fill('#121c28', x, y, w, tall4 - 4); fill(tint, x, y, 4, tall4 - 4);
+      write(u.call, x + 16, y + tall4 / 2 + 4, 19, '#fff', 600); write(u.officer, x + 50, y + tall4 / 2 + 4, 18, '#dfe7ee');
+      write(u.status + (u.to ? `  ${car.PLACES[u.to] ? car.PLACES[u.to].name + ', ' : ''}${Math.max(1, Math.ceil(u.left / 60))} min` : ''), x + w - 12, y + tall4 / 2 + 4, 16, tint, 600, 'right');
+    });
     if (host && host.name === 'desk') button('GO OUT TO THE CAR', x, 584, w, () => host.go());
-    else button(to ? 'ON THE WAY' : target === at ? 'YOU ARE HERE' : 'DRIVE THERE', x, 584, w, () => host.go(target), !to && target !== at);
+    else button(to ? 'ON THE WAY' : target === at ? 'YOU ARE HERE' : shut ? 'NOT NOW' : 'DRIVE THERE', x, 584, w, () => host.go(target), !to && target !== at && !shut);
   }
   function pick(k) {                                         // the second click on an address goes there
     if (k === target && host.name === 'car') return host.go(k);
@@ -196,21 +231,22 @@ const laptop = (() => {
 
   function drawKeys() {
     KEYS.forEach(([k, what], i) => {
-      const x = i < 7 ? 16 : 520, y = 118 + i % 7 * 64;
-      fill('#121c28', x, y, 486, 56);
-      write(k, x + 20, y + 37, 24, '#8fb8f0', 600);
-      write(what, x + 170, y + 37, 23, '#dfe7ee', 400, 'left', 306);
+      const x = i < 8 ? 16 : 520, y = 118 + i % 8 * 56;
+      fill('#121c28', x, y, 486, 49);
+      write(k, x + 20, y + 33, 24, '#8fb8f0', 600);
+      write(what, x + 170, y + 33, 23, '#dfe7ee', 400, 'left', 306);
     });
   }
 
   function drawSign(ready) {                                 // before the first click
     fill('#0b121b', 0, 0, W, H);
     fill('#17304f', 0, 0, W, 8);
-    write('APARTMENT 4C', W / 2, 210, 84, '#fff', 700, 'center');
-    write('4TH PRECINCT  ·  SHIFT SERGEANT', W / 2, 262, 26, '#8fb8f0', 600, 'center');
+    write(GAME.title, W / 2, 158, 128, '#fff', 700, 'center');
+    write(GAME.subtitle, W / 2, 212, 44, '#fff', 600, 'center');
+    write(CHAPTER.title.join('  ·  '), W / 2, 268, 26, '#8fb8f0', 600, 'center');
     fill('#121c28', 292, 330, 440, 78);
-    write('SGT. R. HALE', 318, 380, 30, '#fff', 600);
-    write('#2291', 706, 380, 28, '#4f93ff', 600, 'right');
+    write(OFFICER.tag, 318, 380, 30, '#fff', 600);
+    write(OFFICER.badge, 706, 380, 28, '#4f93ff', 600, 'right');
     fill(ready ? '#24548f' : '#1a2836', 292, 424, 440, 62);
     write(ready ? 'CLICK TO SIGN IN' : 'STARTING…', W / 2, 465, 28, '#fff', 600, 'center');
   }
@@ -218,7 +254,7 @@ const laptop = (() => {
   // Draws the page again if anything on it has changed.
   function draw(when) {
     const ready = warmed, list = car.listed();
-    const state = [signed, ready, when, tab, row, target, sure, under, host && host.name, talk.notes.length, list, car.at, car.to, car.been, car.spot.map(v => v.toFixed(3)), ROWS.map(value)].join('|');
+    const state = [COUNTY.picture.naturalWidth, story.status, story.may.why, signed, ready, when, tab, row, target, sure, under, host && host.name, talk.notes.length, JSON.stringify(story.tasks), list, car.at, car.to, car.been, units.key, car.spot.map(v => v.toFixed(3)), ROWS.map(value)].join('|');
     if (state === printed) return;
     printed = state;
     zones = [];
@@ -226,8 +262,9 @@ const laptop = (() => {
     else {
       fill('#0b121b', 0, 0, W, H);
       fill('#17304f', 0, 0, W, 50);
-      write('UNIT 4-17', 22, 34, 25, '#fff', 600);
-      write('SGT. R. HALE', 170, 34, 21, '#a9c4e6');
+      write('UNIT ' + OFFICER.unit, 22, 34, 25, '#fff', 600);
+      write(OFFICER.tag, 130, 34, 21, '#a9c4e6');
+      if (!CHAPTER.old) write(story.status, W / 2, 34, 23, SHADE[story.status], 600, 'center');
       write(when, W - 22, 35, 27, '#fff', 600, 'right');
       TABS.forEach((name, i) => {
         const x = 16 + i * 178, hot = zone(x, 56, 172, 48, () => open(i));
@@ -241,7 +278,7 @@ const laptop = (() => {
         write('Q', W - 166, 88, 18, '#e0a09a', 600);
         write(host.leave, W - 92, 88, 21, '#fff', 600, 'center');
       }
-      [drawCase, drawMap, drawSettings, drawKeys][tab]();
+      [CHAPTER.old ? drawCase : drawCall, drawMap, drawSettings, drawKeys][tab]();
       write(tab === 2 ? 'Mouse, or  W S  choose   A D  change' : tab === 3 ? 'Mouse, or  1 2 3 4  pages' : 'Mouse, or  W S  choose   E  go on', 18, 613, 19, '#7f95a8');
     }
     picture.minFilter = host ? T.LinearFilter : T.LinearMipmapLinearFilter;                     // sharp up close, calm from afar
@@ -327,6 +364,7 @@ const laptop = (() => {
       screen.add(hand);
       screens.push([screen, hand]);
     },
+    detach(screen) { screen.material.map = null; screens.splice(screens.findIndex(s => s[0] === screen), 1); },
     // who: { name, screen, leave: words on the way out, close(), go(place) }
     show(who, n = tab) {
       if (n !== tab) open(n);
@@ -335,6 +373,7 @@ const laptop = (() => {
     },
     hide() { host = null; under = -1; sure = false; pace.read(false); },
     pick(k) { target = k; },
+    home() { if (!host) open(0); },                          // the first page, unless somebody is reading another
     move(x, y) {
       cursor.x = Math.max(2, Math.min(W - 8, cursor.x + x * 1.15));
       cursor.y = Math.max(2, Math.min(H - 8, cursor.y + y * 1.15));
@@ -354,12 +393,13 @@ const laptop = (() => {
 
 // Sitting at the desk in the precinct: here the game begins.
 const desk = (() => {
-  const T = THREE, { seat, screen } = home.desk;
+  const T = THREE;
   let sits = false, lean = 0;
   const from = new T.Vector3(), turn = new T.Quaternion(), near = new T.Vector3(), straight = new T.Quaternion(), way = new T.Vector3();
   const standing = new T.Euler(-0.12, Math.PI, 0, 'YXZ');
-  const who = { name: 'desk', screen, leave: 'STAND UP', close: stand, go() { laptop.hide(); stand(); } };
+  const who = { name: 'desk', get screen() { return home.desk && home.desk.screen; }, leave: 'STAND UP', close: stand, go() { laptop.hide(); stand(); } };
   function sit() {
+    const { seat } = home.desk;
     sits = true;
     from.copy(camera.position);
     turn.copy(camera.quaternion);
@@ -369,11 +409,11 @@ const desk = (() => {
     laptop.show(who);
   }
   function stand() {
+    const { seat } = home.desk;
     sits = false;
     from.set(seat[0], bodycam ? 1.5 : 1.65, seat[1]);
     turn.setFromEuler(standing);
   }
-  laptop.attach(screen);
   return {
     sit,
     get busy() { return sits || lean > 0; },
@@ -382,6 +422,8 @@ const desk = (() => {
     // Every frame, after the camera has been placed as if the officer were standing.
     update(dt) {
       if (!sits && !lean) return;
+      if (!home.desk) { sits = false; lean = 0; return; }
+      const { screen } = home.desk;
       lean = Math.max(0, Math.min(1, lean + (sits ? dt : -dt) / 0.75));
       const k = lean * lean * (3 - 2 * lean);
       lens.uniforms.reading.value = k;
@@ -396,5 +438,4 @@ const desk = (() => {
   };
 })();
 laptop.apply();
-if (START === 'desk') desk.begin();
-if (START === 'road') home.arriveAt('road');
+

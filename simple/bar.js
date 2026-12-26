@@ -217,5 +217,5 @@ function buildBar(kit) {
     }
   };
   const partOf = (min, max) => min.z < -0.05 && max.z > -0.09 && max.z < 0.06 ? 'front' : max.z > -0.09 ? 'street' : max.z < -7.05 ? 'barback' : 'bar';
-  return { X, parts: ['street', 'front', 'bar', 'barback'], partOf, leaves: Object.values(leaves), folk, wire, arrive: [X + 2.5, 1.9] };
+  return { X, parts: ['street', 'front', 'bar', 'barback'], partOf, leaves: Object.values(leaves), folk, wire, arrive: [X + 2.5, 1.9], parked: { x: X + 0.4, z: 3.2, turn: Math.PI / 2, box: [X + -2.30, 1.90, X + 3.10, 4.50] } };
 }

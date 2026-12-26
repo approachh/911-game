@@ -3,15 +3,15 @@
 //   notebook: while it is open.  lie: a neighbour has just been caught lying.
 // Played as plain files, not through sounds.js: the camera's microphone does not hear music.
 const music = (() => {
-  // volume: 0 to 1.  fadeIn, fadeOut: seconds.  parts: from and to in seconds; one is played each time, in turn.
+  // volume: 0 to 1.  fadeIn, fadeOut: seconds; tail: how long the end of a part fades.  parts: from and to in seconds; one is played each time, in turn.
   const TRACKS = {
-    opening: { volume: 0.45, fadeIn: 0.5, fadeOut: 5, parts: [[0, 119]] },
+    opening: { volume: 0.2, fadeIn: 1.5, fadeOut: 5, tail: 15, parts: [[0, CHAPTER.old ? 119 : 25]] },       // in the chapter it is gone before the radio calls
     flat: { volume: 0.5, fadeIn: 4, fadeOut: 4, parts: [[0, 179]] },
     notebook: { volume: 0.18, fadeIn: 1.5, fadeOut: 1.5, parts: [[0, 88]] },
     lie: { volume: 0.35, fadeIn: 0.6, fadeOut: 3, parts: [[20, 67], [74, 118]] }
   };
   const QUIET = [60, 130];                                   // seconds of silence in the flat before its song comes back
-  const UNDER_TALK = 0.5, AFTER_SHOT = 9;                    // share of volume under a conversation; seconds of silence after a shot
+  const UNDER_TALK = 0.35, AFTER_SHOT = 9;                    // share of volume under a conversation; seconds of silence after a shot
 
   for (const name in TRACKS) {
     const t = TRACKS[name];
@@ -32,7 +32,7 @@ const music = (() => {
   // Which song belongs to this moment.
   function choose(s, dt) {
     const { opening, flat, notebook, lie } = TRACKS, inside = !['landing', 'car', 'yard', 'office', 'street', 'bar', 'hall4', 'office4'].includes(s.place);
-    if (s.place === 'road') return '';                       // only the night there
+    if (s.place === 'road' || s.place === 'field') return '';                       // only the night there
     if (!begun) { begun = true; start(opening); }
     if (inside) opening.left = true;                         // it does not come back
     if (s.lies > lies) start(lie);
@@ -64,7 +64,7 @@ const music = (() => {
         t.level = Math.max(0, Math.min(1, t.level + (wanted ? dt : -dt) / slow));
         const left = t.done ? 0 : t.end - a.currentTime;
         if (left <= 0 || a.ended) { t.done = true; t.level = 0; }
-        a.volume = Math.min(1, loud * t.volume * t.level * under * Math.max(0, Math.min(1, left / 3)));
+        a.volume = Math.min(1, loud * t.volume * t.level * under * Math.max(0, Math.min(1, left / (t.tail || 3))));
         if (t.level > 0 && a.paused && !a.error) a.play().catch(() => {});
         else if (t.level === 0 && !a.paused) a.pause();
       }

@@ -3,15 +3,17 @@
 // The road runs along z, and north is -z. What can be walked on is 86 m long. The rest is only there to be seen: past
 // STRAIGHT the road bends and climbs away between the trees, so its end is never in sight.
 const ROAD_X = 600;
-const NIGHT_ROAD = { haze: 0.075, fog: 0x0b0e13, near: 12, far: 200, sky: 0.15, seen: 420 };   // haze: light from the sky; seen: how far the camera draws
+const NIGHT_ROAD = { haze: 0.056, fog: 0x0b0e13, near: 12, far: 200, sky: 0.15, seen: 420 };   // haze: light from the sky; seen: how far the camera draws
 function buildRoad(kit) {
-  const { T, M, std, glowing, painted, scene, solid } = kit, X = ROAD_X;
+  const { T, M, std, glowing, painted, scene, fog, solid } = kit, X = ROAD_X;
   const { box, cyl, group, stop, FONT, patrolCar } = placeKit(kit, X);
   let seed = 9;                                              // the same woods every time
   const rnd = (a = 1, b) => { seed = (seed * 16807) % 2147483647; const r = seed / 2147483647; return b === undefined ? r * a : a + r * (b - a); };
   const night = new T.Group();                               // everything that is not merged with the building
   night.position.x = X;
   scene.add(night);
+
+  const { surface, line, tiled, speck, cardsOf, leafMaterial, many, round, glow, beamM } = landKit(kit, night, rnd);      // places.js
 
   // ---- The lie of the land
   const STRAIGHT = 56, NORTH = -44, SOUTH = 43, RAIL = -6, FENCE = 10.4;
@@ -25,18 +27,6 @@ function buildRoad(kit) {
     return 0;
   }
   const put = (x, z, y = 0) => [x + bend(z), ground(x) + climb(z) + y, z];
-  // A surface from rows of points; leave: quads that are left out.
-  function surface(rows, uv = () => [0, 0], leave = () => false) {
-    const g = new T.BufferGeometry(), p = [], u = [], index = [], n = rows[0].length;
-    rows.forEach((row, i) => row.forEach((v, j) => { p.push(...v); u.push(...uv(v, i, j)); }));
-    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < n; j++) if (!leave(i, j)) { const a = i * n + j; index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
-    g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
-    g.setAttribute('uv', new T.Float32BufferAttribute(u, 2));
-    g.setIndex(index);
-    g.computeVertexNormals();
-    return g;
-  }
-  const line = (from, to, step) => { const l = []; for (let v = from; v < to; v += step) l.push(v); return l.concat(to); };
   const along = [...line(-236, -64, 6), ...line(-60, 60, 2), ...line(64, 236, 6)];
   function strip(across, m, lift, u, v, rough = 0) {
     const rows = along.map(z => across.map((x, j) => { const edge = j === 0 || j === across.length - 1; return put(x + (edge ? rnd(-rough, rough) : 0), z, lift); }));
@@ -45,8 +35,6 @@ function buildRoad(kit) {
     night.add(o);
     return o;
   }
-  const tiled = (w, h, draw) => { const t = painted(w, h, draw); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t; };
-  const speck = (g, w, h, n, colors, most) => { for (let i = 0; i < n; i++) { g.fillStyle = colors[Math.floor(rnd(colors.length))]; const s = rnd(1, most); g.fillRect(rnd(w), rnd(h), s, s * rnd(0.6, 1.2)); } };
 
   // Asphalt, 8.6 m wide: worn where the wheels run, cracked and mended with tar, two yellow lines, a white one at each edge.
   const WIDE = 8.6, px = 1024 / WIDE;
@@ -112,34 +100,7 @@ function buildRoad(kit) {
     for (let i = 0; i < 24; i++) { const x = rnd(790, 1000), l = rnd(110, 240), lean = rnd(-22, 22); blade(x, 1023, l, lean, 2, '#5c5136'); for (let k = 0; k < 16; k++) { g.fillStyle = ['#6b5c3a', '#4a3e28'][k % 2]; g.fillRect(x + lean + rnd(-7, 7), 1023 - l + rnd(0, 34), rnd(2, 5), rnd(2, 5)); } }
   });
   const CELL = { crown: [0, 0, 0.5, 1], under: [0.5, 0.5, 1, 1], grass: [0.5, 0.25, 0.75, 0.5], bush: [0.75, 0.25, 1, 0.5], twigs: [0.5, 0, 0.75, 0.25], weeds: [0.75, 0, 1, 0.25] };
-  // Leaves take light as if they faced whoever looks: a flashlight always finds them, a lamp behind them leaves them black.
-  const leafM = new T.MeshPhongMaterial({ map: leafy, alphaTest: 0.35, side: T.DoubleSide, specular: 0x000000, shininess: 1 });
-  leafM.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal = normalize(normalize(vViewPosition) + 0.45 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
-  };
-  // Flat cards standing or lying, [cell, width, height, x, y, z, turn, lying].
-  function cards(list) {
-    const p = [], n = [], u = [], index = [];
-    for (const [cell, w, h, x, y, z, turn = 0, lying = 0] of list) {
-      const [a, b, c, d] = CELL[cell], m = new T.Matrix4().makeRotationFromEuler(new T.Euler(lying, turn, 0, 'YXZ')), at = p.length / 3;
-      for (const [i, j] of [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]]) { const v = new T.Vector3(i * w, (lying ? j - 0.5 : j) * h, 0).applyMatrix4(m); p.push(v.x + x, v.y + y, v.z + z); n.push(i * 0.5, 0.8, 0.3); u.push(i < 0 ? a : c, j ? d : b); }
-      index.push(at, at + 1, at + 2, at + 2, at + 1, at + 3);
-    }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(u, 2));
-    g.setIndex(index);
-    return g;
-  }
-  // The same thing many times: at is a list of [x, y, z, turn, width, height, shade].
-  function many(geometry, m, at, shadow) {
-    const o = new T.InstancedMesh(geometry, m, at.length), d = new T.Object3D(), c = new T.Color();
-    at.forEach(([x, y, z, turn, w, h = w, shade = 1], i) => { d.position.set(x, y, z); d.rotation.y = turn; d.scale.set(w, h, w); d.updateMatrix(); o.setMatrixAt(i, d.matrix); o.setColorAt(i, c.setScalar(shade)); });
-    o.frustumCulled = false;
-    o.castShadow = !!shadow;
-    o.receiveShadow = shadow !== null;                       // null: neither throws nor catches one
-    night.add(o);
-    return o;
-  }
+  const leafM = leafMaterial(leafy), cards = cardsOf(CELL);
   const bark = tiled(256, 512, g => {
     g.fillStyle = '#2e2821'; g.fillRect(0, 0, 256, 512);
     for (let i = 0; i < 900; i++) { const x = rnd(256), y = rnd(512), l = rnd(16, 70); g.strokeStyle = ['#1b1612', '#443b31', '#241e18', '#544a3f', '#120f0c'][Math.floor(rnd(5))]; g.lineWidth = rnd(1, 5); g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd(-5, 5), y + l); g.stroke(); }
@@ -309,14 +270,6 @@ function buildRoad(kit) {
   }
 
   // ---- Lamps, glows and what they light
-  const round = painted(128, 128, g => { const q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.12, 'rgba(255,255,255,.55)'); q.addColorStop(0.4, 'rgba(255,255,255,.12)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); });
-  function glow(color, size, x, y, z, power = 1, fog = true) {
-    const s = new T.Sprite(new T.SpriteMaterial({ color, map: round, blending: T.AdditiveBlending, depthWrite: false, opacity: power, fog: false }));
-    s.position.set(x, y, z);
-    s.scale.setScalar(size);
-    night.add(s);
-    return s;
-  }
   for (const [x, y, z, k] of dots) glow(0xdfe8ff, 0.13, x, y, z, k * 0.8);
   const blink = blinkers.map(([x, y, z]) => glow(0xffa020, 1.5, x, y, z + 0.06));
   // One street lamp far to the north, where another road joins; and the red lights of a mast behind the hills.
@@ -325,20 +278,28 @@ function buildRoad(kit) {
   const mast = [[62, 1], [44, 0.6], [30, 0.5]].map(([y, k]) => glow(0xff2a18, 3.2, -150, y, -235, k));
 
   const CAR = { x: 3.5, z: 22 };
-  patrolCar(CAR.x, CAR.z, 0);
-  for (const s of [-1, 1]) glow(0xf2f5ff, 1.5, CAR.x + s * 0.64, 0.68, CAR.z - 2.44, 0.95);
-  for (const s of [-1, 1]) glow(0xff2414, 0.7, CAR.x + s * 0.66, 0.72, CAR.z + 2.4, 0.6);
+  patrolCar(CAR.x, CAR.z, 0, { lit: true });
+  // The glow of its lamps, seen only by somebody they shine at: from the side or behind there is none, and none lies on the body.
+  const mine = [], shine = [];
+  for (const [[x, y, z], color, size, power] of [[CRUISER.front, 0xf2f5ff, 0.95, 0.95], [CRUISER.back, 0xff2414, 0.5, 0.5]]) for (const s of [-1, 1]) {
+    const o = glow(color, size, CAR.x + s * (x - (z < 0 ? 0.06 : 0)), y, CAR.z + z + Math.sign(z) * 0.14);
+    mine.push(o); shine.push({ o, size, power, way: Math.sign(z) });
+  }
+  function glows() {
+    for (const { o, size, power, way } of shine) {
+      const dx = camera.position.x - X - o.position.x, dy = camera.position.y - o.position.y, dz = camera.position.z - o.position.z;
+      const k = Math.max(0, Math.min(1, (way * dz / Math.hypot(dx, dy, dz) - 0.35) / 0.55)), soft = k * k * (3 - 2 * k);
+      o.material.opacity = power * soft;
+      o.scale.setScalar(size * (0.4 + 0.6 * soft));
+    }
+  }
   // Its two lamps are one light. That it shines forward and stays below the tree tops is worked out in index.html, for every light of this decay.
-  const HEAD = [CAR.x, 0.86, CAR.z - 2.56];
-  // The light hanging in the wet air
-  const beamM = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-    vertexShader: 'varying float along; varying vec3 n, eye; void main() { along = uv.y; n = normalMatrix * normal; vec4 p = modelViewMatrix * vec4(position, 1.0); eye = -p.xyz; gl_Position = projectionMatrix * p; }',
-    fragmentShader: 'varying float along; varying vec3 n, eye; void main() { float soft = pow(abs(dot(normalize(n), normalize(eye))), 2.5); gl_FragColor = vec4(0.9, 0.95, 1.0, 0.05 * soft * along * along); }' });
-  for (const s of [-1, 1]) { const g = new T.ConeGeometry(2.6, 17, 40, 1, true); g.translate(0, -8.5, 0); const o = new T.Mesh(g, beamM); o.scale.z = 0.45; o.rotation.x = Math.PI / 2 - 0.02; o.position.set(CAR.x + s * 0.64, 0.68, CAR.z - 2.4); night.add(o); }
+  const HEAD = [CAR.x, 0.86, CAR.z - 2.7];
+  for (const s of [-1, 1]) { const g = new T.ConeGeometry(2.6, 17, 40, 1, true); g.translate(0, -8.5, 0); const o = new T.Mesh(g, beamM); o.scale.z = 0.45; o.rotation.x = Math.PI / 2 - 0.02; o.position.set(CAR.x + s * (CRUISER.front[0] - 0.06), CRUISER.front[1], CAR.z + CRUISER.front[2] - 0.02); night.add(o); mine.push(o); }
 
   // ---- The car that was left: an old saloon, 4.76 m long, 1.8 m wide, 1.45 m high. It points to -z in its own group.
   const LEFT = { x: 5.05, z: -9, turn: 0.07 }, old = group(LEFT.x, 0, LEFT.z, LEFT.turn);
-  const paint = std({ color: 0x77705f, roughness: 0.32, metalness: 0.25, side: T.DoubleSide }), trim = std({ color: 0x101113, roughness: 0.6 }), cloth = std({ color: 0x3f3a33, roughness: 0.95 }), plastic = std({ color: 0x24221f, roughness: 0.75 });
+  const paint = std({ color: 0x77705f, roughness: 0.32, metalness: 0.25, side: T.DoubleSide }), trim = std({ color: 0x101113, roughness: 0.6 });
   const chrome = std({ color: 0x9aa0a4, roughness: 0.25, metalness: 0.4 }), pane = std({ color: 0x0b0f12, roughness: 0.07, transparent: true, opacity: 0.42, side: T.DoubleSide, depthWrite: false });
   {
     // Every sheet has to face away from the middle of the car (inner: towards it), or its shadow falls on itself.
@@ -349,14 +310,28 @@ function buildRoad(kit) {
       if (sum < 0 !== inner) { const all = Array.from(g.index.array); for (let i = 0; i < all.length; i += 3) [all[i], all[i + 1]] = [all[i + 1], all[i]]; g.setIndex(all); g.computeVertexNormals(); }
       return kit.add(g, m, 0, 0, 0, parent);
     };
+    const parts4 = carKit(kit);                              // cars.js
     const HULL = [[-2.38, 0.66, 0.6, 0.36], [-2.33, 0.78, 0.68, 0.27], [-2.15, 0.85, 0.73, 0.22], [-1.75, 0.885, 0.81, 0.2], [-1.3, 0.9, 0.88, 0.2], [-0.92, 0.9, 0.93, 0.2], [-0.78, 0.9, 0.935, 0.2], [-0.25, 0.905, 0.945, 0.2], [0.3, 0.905, 0.955, 0.2],
       [0.95, 0.9, 0.965, 0.2], [1.42, 0.895, 0.975, 0.2], [1.8, 0.885, 0.98, 0.21], [2.15, 0.86, 0.965, 0.24], [2.33, 0.81, 0.91, 0.3], [2.38, 0.74, 0.8, 0.4]];
     const side4 = (w, top, low) => [[0.9, low], [0.965, low + 0.09], [1, low + (top - low) * 0.42], [0.995, low + (top - low) * 0.62], [0.975, top - 0.1], [0.93, top - 0.025], [0.84, top]].map(([k, y]) => [w * k, y]);
     const hull = HULL.map(([z, w, top, low]) => { const s = side4(w, top, low), mid = z < -0.9 || z > 1.4 ? 0.03 : 0; return [...s.map(([x, y]) => [-x, y, z]), [0, top + mid, z], ...s.map(([x, y]) => [x, y, z]).reverse()]; });
-    const lining = std({ color: 0x24221f, roughness: 0.75, side: T.DoubleSide }), DOOR = [6, 8], cabin = i => i >= 5 && i < 10;      // stations of the front door, and of the open middle
-    add(surface(hull, undefined, (i, j) => cabin(i) && (j === 6 || j === 7) || i >= DOOR[0] && i < DOOR[1] && j < 6), paint);
+    const lining = std({ color: 0x2b2926, roughness: 0.6, side: T.DoubleSide }), DOOR = [6, 8];      // stations of the front door
+    // The skin has more stations than HULL: its lower edge goes round the wheels, so that they stand in real openings.
+    const WHEELS = [-1.42, 1.36], ARCH = 0.375, AXLE = 0.33, at = HULL.map(h => h[0]);
+    for (const w of WHEELS) { at.push(w - ARCH - 0.002, w + ARCH + 0.002); for (let k = 0; k <= 12; k++) at.push(w - Math.cos(k / 12 * Math.PI) * ARCH); }
+    at.sort((a, b) => a - b);
+    const mixed = (list, v, k) => { let i = 1; while (i < list.length - 1 && list[i][0] < v) i++; const a = list[i - 1], b = list[i], t = Math.max(0, Math.min(1, (v - a[0]) / (b[0] - a[0]))); return a[k] + (b[k] - a[k]) * t; };
+    const body4 = at.map(z => {
+      const [w, top, low] = [1, 2, 3].map(k => mixed(HULL, z, k)), line = side4(w, top, low).map(([x, y]) => [y, x]);
+      const edge = WHEELS.reduce((y, c) => Math.abs(z - c) < ARCH + 0.001 ? AXLE + Math.sqrt(Math.max(0, ARCH ** 2 - (z - c) ** 2)) : y, low);
+      const s = line.map(([y]) => { const h = Math.max(y, edge); return [mixed(line, h, 1), h]; });
+      return [...s.map(([x, y]) => [-x, y, z]), [0, top + (z < -0.9 || z > 1.4 ? 0.03 : 0), z], ...s.map(([x, y]) => [x, y, z]).reverse()];
+    });
+    const within = (i, a, b) => { const z = (at[i] + at[i + 1]) / 2; return z > a && z < b; };
+    add(surface(body4, undefined, (i, j) => within(i, -0.92, 1.42) && (j === 6 || j === 7) || within(i, HULL[DOOR[0]][0], HULL[DOOR[1]][0]) && j < 6), paint);
     for (const e of [hull[0], hull[hull.length - 1]]) add(surface([e.slice(0, 8), e.slice(7).reverse()]), paint);
-    add(surface([hull.map(r => r[0]), hull.map(r => r[14])]), trim);                                           // underneath
+    add(surface([hull.map(([[x, y, z]]) => [x * 0.66, y, z]), hull.map(([[x, y, z]]) => [-x * 0.66, y, z])]), trim);      // underneath, narrow enough for the wheels
+    kit.box(1.62, 0.03, 1.9, trim, 0, 0.215, -0.03, old, 0);
     // Roof and windows
     const roofZ = [-0.2, 0.05, 0.4, 0.8, 1.0], roof = roofZ.map((z, i) => { const h = [1.385, 1.43, 1.445, 1.425, 1.385][i], w = [0.58, 0.6, 0.605, 0.6, 0.575][i]; return [[-w - 0.035, h - 0.07, z], [-w, h - 0.02, z], [-w * 0.6, h, z], [0, h + 0.008, z], [w * 0.6, h, z], [w, h - 0.02, z], [w + 0.035, h - 0.07, z]]; });
     add(surface(roof), paint);
@@ -371,30 +346,22 @@ function buildRoad(kit) {
       add(surface([[[s * 0.825, 0.96, 1.16], [s * 0.81, 0.97, 1.42], [s * 0.69, 0.98, 1.52]], [[s * 0.632, 1.37, 0.86], [s * 0.605, 1.375, 0.97], [s * 0.54, 1.385, 1.01]]]), paint);
       glass([s * 0.815, 0.945, 0.36], [s * 0.815, 0.96, 1.17], [s * 0.63, 1.37, 0.36], [s * 0.625, 1.37, 0.87]);
       if (s > 0) glass([0.81, 0.935, -0.85], [0.815, 0.945, 0.32], [0.62, 1.37, -0.2], [0.63, 1.37, 0.32]);
-      for (const z of [-1.42, 1.36]) {
-        const arch = kit.add(new T.CylinderGeometry(0.375, 0.375, 0.05, 30), trim, s * 0.885, 0.33, z, old); arch.rotation.z = Math.PI / 2;
-        const tyre = kit.add(new T.TorusGeometry(0.245, 0.075, 10, 32), M.black, s * 0.83, 0.315, z, old); tyre.rotation.y = Math.PI / 2; tyre.scale.z = 1.45;
-        const disc = kit.add(new T.CylinderGeometry(0.2, 0.2, 0.05, 26), std({ color: 0x5f6467, roughness: 0.45, metalness: 0.3 }), s * 0.885, 0.315, z, old); disc.rotation.z = Math.PI / 2;
-        for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283, h = kit.add(new T.CylinderGeometry(0.026, 0.026, 0.056, 8), trim, s * 0.886, 0.315 + Math.sin(a) * 0.13, z + Math.cos(a) * 0.13, old); h.rotation.z = Math.PI / 2; }
+      for (const z of WHEELS) {
+        const well = kit.add(new T.CylinderGeometry(ARCH + 0.008, ARCH + 0.008, 0.2, 18, 1, false, 0, Math.PI), trim, s * 0.56, AXLE, z, old); well.rotation.z = Math.PI / 2;
+        const lip = kit.add(new T.CylinderGeometry(ARCH + 0.003, ARCH + 0.003, 0.24, 18, 1, true, 0, Math.PI), std({ color: 0x101113, roughness: 0.6, side: T.DoubleSide }), s * 0.755, AXLE, z, old); lip.rotation.z = Math.PI / 2;
+        parts4.wheel(old, s, 0.772, z, 0.325, { tyre: trim, rim: std({ color: 0x5f6467, roughness: 0.6 }), cap: chrome });
       }
       kit.box(0.42, 0.13, 0.1, std({ color: 0xb8bdbd, roughness: 0.12 }), s * 0.52, 0.6, -2.31, old, 0.03, 3).rotation.y = s * 0.3;
       kit.box(0.4, 0.15, 0.08, std({ color: 0x5c0d0a, roughness: 0.15 }), s * 0.58, 0.8, 2.325, old, 0.02, 3).rotation.y = -s * 0.22;
       kit.box(0.012, 0.018, 0.13, chrome, s * 0.905, 0.8, s > 0 ? 0.12 : 0.82, old, 0.004);
       kit.box(0.012, 0.018, 0.13, chrome, 0.905, 0.8, 0.82, old, 0.004);
-      kit.box(0.015, 0.035, 2.1, trim, s * 0.905, 0.5, s > 0 ? 0 : 1.05, old, 0).scale.z = s > 0 ? 1 : 0.55;
+      kit.box(0.015, 0.035, s > 0 ? 1.88 : 0.56, trim, s * 0.905, 0.5, s > 0 ? -0.05 : 0.63, old, 0);
     }
     kit.box(0.17, 0.11, 0.09, paint, 0.98, 0.98, -0.66, old, 0.03, 3);
     kit.box(1.5, 0.1, 0.08, trim, 0, 0.36, -2.37, old, 0.02); kit.box(0.7, 0.1, 0.03, trim, 0, 0.56, -2.375, old, 0.01); kit.box(1.55, 0.11, 0.08, trim, 0, 0.42, 2.38, old, 0.02);
-    kit.plane(0.305, 0.152, std({ roughness: 0.5, map: painted(300, 150, g => { g.fillStyle = '#c9c8bb'; g.fillRect(0, 0, 300, 150); letters(g, 'JTK 4471', 150, 100, 72, '#1c2f58'); }) }), 0, 0.66, 2.392, 0, old);
-    for (const z of [0.29, 1.12]) bar([0.906, 0.3, z], [0.84, 0.93, z], 0.004, 0.006, trim);
-    bar([-0.906, 0.3, 1.12], [-0.84, 0.93, 1.12], 0.004, 0.006, trim);
-    // Inside
-    kit.box(1.62, 0.06, 2.6, plastic, 0, 0.26, 0.25, old, 0); kit.box(1.5, 0.24, 0.34, plastic, 0, 0.82, -0.78, old, 0.05, 3); kit.box(0.24, 0.3, 1.1, plastic, 0, 0.42, -0.1, old, 0.03);
-    for (const x of [-0.39, 0.39]) { kit.box(0.5, 0.16, 0.5, cloth, x, 0.46, 0.06, old, 0.06, 4); const b = kit.box(0.48, 0.62, 0.13, cloth, x, 0.8, 0.36, old, 0.05, 4); b.rotation.x = 0.24; kit.box(0.24, 0.16, 0.09, cloth, x, 1.17, 0.46, old, 0.04, 4); }
-    kit.box(1.36, 0.17, 0.5, cloth, 0, 0.47, 0.98, old, 0.06, 4); kit.box(1.36, 0.56, 0.14, cloth, 0, 0.78, 1.3, old, 0.05, 4).rotation.x = 0.28;
-    kit.box(1.4, 0.03, 0.5, plastic, 0, 0.965, 1.55, old, 0);
-    const wheel = kit.add(new T.TorusGeometry(0.18, 0.015, 10, 34), trim, -0.39, 0.86, -0.5, old); wheel.rotation.x = -0.42; kit.box(0.3, 0.05, 0.03, trim, -0.39, 0.86, -0.5, old, 0.01).rotation.x = -0.42;
-    kit.box(0.2, 0.05, 0.02, plastic, 0, 1.29, -0.29, old, 0.008); kit.box(0.14, 0.02, 0.1, glowing(0xffe0a8), 0, 1.395, 0.2, old, 0).castShadow = false;
+    kit.plane(0.305, 0.152, std({ roughness: 0.5, map: painted(300, 150, g => { g.fillStyle = '#6f6e66'; g.fillRect(0, 0, 300, 150); letters(g, 'JTK 4471', 150, 100, 72, '#050a18'); }) }), 0, 0.66, 2.392, 0, old);
+    bar([0.906, 0.3, 0.29], [0.84, 0.93, 0.29], 0.004, 0.006, trim);
+    for (const s of [-1, 1]) bar([s * 0.899, 0.64, 1.12], [s * 0.84, 0.93, 1.12], 0.004, 0.006, trim);      // down to the wheel
     // The driver's door, wide open: the piece left out of the body, turned round its front edge
     const door = new T.Group(); door.position.set(-0.9, 0, -0.78); door.rotation.y = -1.12; old.add(door);
     const skin = hull.slice(DOOR[0], DOOR[1] + 1).map(r => r.slice(0, 7).map(([x, y, z]) => [x + 0.9, y, z + 0.78]));
@@ -404,7 +371,8 @@ function buildRoad(kit) {
     const up = (x, y, z) => [x + 0.9, y, z + 0.78];
     bar(up(-0.8, 0.93, -0.72), up(-0.63, 1.36, -0.14), 0.03, 0.035, trim, door); bar(up(-0.63, 1.36, -0.14), up(-0.63, 1.37, 0.29), 0.035, 0.03, trim, door); bar(up(-0.81, 0.94, 0.29), up(-0.63, 1.37, 0.29), 0.03, 0.04, trim, door);
     { const o = add(surface([[up(-0.8, 0.94, -0.7), up(-0.81, 0.95, 0.28)], [up(-0.635, 1.35, -0.14), up(-0.63, 1.36, 0.28)]]), pane, door); o.castShadow = false; }
-    kit.box(0.05, 0.05, 0.34, trim, 0.1, 0.72, 0.6, door, 0.015); kit.box(0.17, 0.11, 0.09, paint, -0.09, 0.98, 0.1, door, 0.03, 3); kit.box(0.012, 0.018, 0.13, chrome, -0.006, 0.8, 0.92, door, 0.004);
+    kit.box(0.17, 0.11, 0.09, paint, -0.09, 0.98, 0.1, door, 0.03, 3); kit.box(0.012, 0.018, 0.13, chrome, -0.006, 0.8, 0.92, door, 0.004);
+    saloonInside(kit, old, door, hull);                      // cars.js
   }
   // What stops the officer: the body, and the door by itself
   stop(LEFT.x - 0.98, LEFT.z - 2.4, LEFT.x + 0.98, LEFT.z + 2.4, 1.3, 0x77705f);
@@ -432,34 +400,58 @@ function buildRoad(kit) {
   rain.frustumCulled = false;
   scene.add(rain);
 
-  function wire({ pointLight }) {
+  // The second patrol car: up the road from the south, in its lane, and to the edge behind the first one
+  const lane = z => { const k = Math.max(0, Math.min(1, (52 - z) / 20)); return bend(z) + 1.9 + (CAR.x + 0.1 - 1.9) * k * k * (3 - 2 * k); };
+  const visit = buildArrival(kit, X, { place: 'road', unit: '12', person: 'cole', round, beam: beamM,
+    way: r => { const z = CAR.z + 9.6 + r; return { x: lane(z), y: climb(z), z, turn: Math.atan2(lane(z + 0.5) - lane(z - 0.5), 1) }; },
+    steps: [[1.5, 28.5], [1.45, 20.5]],
+    // Where he goes about and what he looks at there (officer.js: Round). Which of the two: the officer may ask him (chapter1.js).
+    posts: {
+      // Round the old car and what is next to it. Every line from one to the next has to be free: nobody walks round things by himself.
+      search: [[5, -5.2, [[5.2, 0.66, -6.6], [4.6, 0.3, -6.6], [5.6, 0, -5.9]], 0.2], [3, -5.7], [3.2, -8.1, [[5, 0.6, -9.4], [4.7, 0.5, -8.8], [4.2, 0, -8.6]], 0.34], [2.4, -8.7], [2.5, -11.7], [4.4, -12.3, [[5, 0.85, -10.8], [5.4, 0.3, -11.5], [3.6, 0, -13.5]], 0.14], [6.4, -13.3, [[10.4, 0.8, -13], [13.5, 1.5, -16], [8, -0.3, -12]]],
+        [6.65, -8.9, [[5.4, 0.7, -8.2], [5.3, 0.7, -9.6], [7.4, -0.1, -8]], 0.3], [6.4, -4.8, [[8.6, -0.4, -3], [10.4, 0.8, -2.5], [14, 1.6, -5]]], [1.6, -3.6, [[0, 0, -12], [-3, 0, -5], [-6, 0.4, -9]]]],
+      cars: [[1.9, 16.8, [[5, 0.9, -8], [9.5, 0.6, 4], [-6, 0.6, 4], [1, 0, 11]]], [-2.2, 9.5, [[-6.2, 0.4, 5], [-9, -0.6, 8], [-5, 0.3, 14], [-1, 0, 4]]], [1.2, 2.2, [[4.6, 0.6, -7], [3, 0, -1.5], [1.8, 0, -3], [9, 0.8, -3]]], [5.4, 9, [[9, 0.2, 7], [11, 1, 3], [8, 0, 12], [6, 0, 5]]]],
+      woods: [[6, 13, [[10, 0.8, 10], [14, 1.6, 13], [8.2, -0.3, 9], [12, 1.2, 18]]], [6.2, 3.5, [[10.4, 0.8, 0], [15, 1.8, 2], [8.2, -0.4, 6], [13, 1.4, -5]]], [5.9, -2.6, [[9.5, 0.4, -6], [14, 1.6, -4], [8, -0.4, -1], [6.4, 0, -5]]], [-4.9, 6, [[-8, -0.8, 3], [-11, -1.4, 7], [-7, -0.4, 10], [-5.6, 0, 1]]]]
+    } });
+
+  function wire({ pointLight, things, look }) {
+    things.push({ at: () => new T.Vector3(X + CAR.x - 0.9, 1.1, Math.max(CAR.z - 1.2, Math.min(CAR.z + 1, body.z))), reach: 2, text: () => 'Get in the car', use() { car.getIn(); } });
     const c = Math.cos(LEFT.turn), s = Math.sin(LEFT.turn);
     const L = {
       head: pointLight(0xf4f3ea, 7, 60, X + HEAD[0], HEAD[1], HEAD[2]), roof: pointLight(0xffd9a0, 0.7, 7, X + LEFT.x + 0.2 * s, 1.3, LEFT.z + 0.2 * c),
-      moon: pointLight(0x8fa6cc, 0.34, 150, X - 24, 42, -18)
+      moon: pointLight(0x8fa6cc, 0.27, 150, X - 24, 42, -18)
     };
+    // What there is to see at the old car (clues in chapter1.js): points of the car
+    for (const [id, x, y, z] of [['r_door', -1.3, 0.85, -0.55], ['r_key', -0.34, 0.8, -0.56], ['r_phone', 0.06, 0.54, -0.42], ['r_slip', 0.3, 0.56, 0.1], ['r_back', -0.38, 0.64, 1], ['r_hood', 0, 0.9, -1.6], ['r_plate', 0, 0.66, 2.4]]) look(id, X + LEFT.x + x * c + z * s, y, LEFT.z - x * s + z * c);
+    const guests = visit.begin(pointLight, things), moonlight = L.moon.power4;
     L.head.decay = LOW_BEAM;
     L.head.shadow.camera.near = 0.05;
     L.head.shadow.normalBias = 0.05;
     L.roof.shadow.camera.near = 0.05;
-    const here = () => !car.active && Math.abs(body.x - X) < 50;
     let told = -99;
     return {
-      doors: {}, rain, lights: [L.head, L.roof, L.moon], moon: L.moon, whereIs: () => 'road',
-      choose: () => [L.head, L.roof, L.moon],
+      doors: {}, rain, lights: [L.head, L.roof, L.moon, ...guests], moon: L.moon, whereIs: () => 'road',
+      // Three burn at once. When the second car comes the moon goes out softly, haze() makes up for it, and its light bar takes that
+      // place; on the way it has its lamps too, unless the officer stands by the old car and would see its light go out.
+      choose: () => { const [bar, lamps] = visit.lamps, near = Math.hypot(body.x - X - LEFT.x, body.z - LEFT.z) < 9; return !bar ? [L.head, L.roof, L.moon] : [L.head, bar, lamps && !near ? lamps : L.roof]; },
+      update(dt, time) { visit.update(dt, time); L.moon.power4 = moonlight * (1 - visit.fade); },
+      get flash() { return visit.flash; },
+      get guest() { return visit.inSight ? '12' : ''; },       // the unit that can be seen coming or standing here (story.js)
+      send: where => visit.send(where),
+      get sent() { return visit.sent; },
       see: () => ({ road: true }),
+      seated(yes) { for (const o of mine) o.visible = !yes; },
       brightness: p => 0.22 + 0.2 * Math.max(0, 1 - Math.abs(p.z - 10) / 14),
-      // Every frame, wherever the officer is: the air, the sky and how far the camera sees belong to this place alone.
-      dim() {
-        const on = here(), N = NIGHT_ROAD, far = on ? N.seen : 50;
-        if (camera.far !== far) {
-          camera.far = far;
-          Object.assign(scene.fog, on ? { near: N.near, far: N.far } : { near: 1e5, far: 2e5 });
-        }
-        if (!on) return;
-        const flash = L.moon.intensity / L.moon.power4;     // 1, and more in lightning
-        sky.material.color.setScalar(N.sky * (0.4 + 0.6 * flash));
-        scene.fog.color.setHex(N.fog).multiplyScalar(0.7 + 0.3 * flash);
+      haze: () => NIGHT_ROAD.haze + 0.035 * visit.fade,
+      // The camera out here: how far it opens without the flashlight and with it; reach: how much further the flashlight carries. Close together, or the woods go black when the light comes on.
+      eyes: { dark: 2.35, lit: 2.1, reach: 2 },
+      air: { far: NIGHT_ROAD.seen, near: NIGHT_ROAD.near, thick: NIGHT_ROAD.far },
+      surface: p => { const x = p.x - X; return Math.abs(x) < 4.3 ? 'asphalt' : x > -6.5 && x < 6.5 ? 'gravel' : 'grass'; },
+      dim(flash) {
+        glows();
+        const N = NIGHT_ROAD, bright = 1 + 9 * flash;
+        sky.material.color.setScalar(N.sky * (0.4 + 0.6 * bright));
+        fog.color.setHex(N.fog).multiplyScalar(0.7 + 0.3 * bright);
         sky.position.set(body.x - X, 0, body.z);
         sky.rotation.y = time * 0.0006;
         rain.material.uniforms.eye.value.copy(body);
@@ -470,5 +462,6 @@ function buildRoad(kit) {
       }
     };
   }
-  return { X, parts: ['road'], partOf: () => 'road', leaves: [], folk: {}, wire, kept: [night], hits, ground: p => ground(p.x - X), arrive: [X + CAR.x - 2.5, CAR.z - 1.9] };
+  return { X, parts: ['road'], partOf: () => 'road', leaves: visit.leaves, folk: visit.folk, wire, kept: [night], hits, ground: p => ground(p.x - X), arrive: [X + CAR.x - 2.5, CAR.z - 1.9],
+    parked: { wild: true, x: X + CAR.x, z: CAR.z, turn: 0, box: [X + CAR.x - 1.3, CAR.z - 2.7, X + CAR.x + 1.3, CAR.z + 2.7] } };
 }
