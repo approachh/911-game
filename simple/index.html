@@ -51,6 +51,7 @@
 <script src="motel.js"></script>
 <script src="bar.js"></script>
 <script src="precinct.js"></script>
+<script src="road.js"></script>
 <script src="flat.js"></script>
 <script src="people-data.js"></script>
 <script src="people.js"></script>
@@ -59,6 +60,7 @@
 <script>
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 50);
+scene.fog = new THREE.Fog(0x000000, 1e5, 2e5);               // none, except on the road (road.js); there from the start, so that no material has to be made twice
 camera.position.set(0, 1.5, 2.5);
 camera.rotation.order = 'YXZ';
 
@@ -70,6 +72,17 @@ camera.rotation.order = 'YXZ';
   chunk[name] = chunk[name]
     .replace(/shadow = \([^;]*?\) \* \( 1\.0 \/ 17\.0 \);/, `shadow = 0.25 * ( ${tap('-0.9', '-0.35')} + ${tap('0.35', '-0.9')} + ${tap('0.9', '0.35')} + ${tap('-0.35', '0.9')} );`)
     .replace(/return \([^;]*?\) \* \( 1\.0 \/ 9\.0 \);/, `return 0.25 * ( ${side('vec3( 1.0, 1.0, 1.0 )')} + ${side('vec3( -1.0, -1.0, 1.0 )')} + ${side('vec3( -1.0, 1.0, -1.0 )')} + ${side('vec3( 1.0, -1.0, -1.0 )')} );`);
+}
+// A point light whose decay is exactly this is the lamps of a car (road.js): it shines towards -z, below a line a little above level.
+const LOW_BEAM = 1.75;
+{
+  const chunk = THREE.ShaderChunk, line = 'directLight.color *= punctualLightIntensityToIrradianceFactor( lightDistance, pointLight.distance, pointLight.decay );';
+  if (!chunk.lights_pars_begin.includes(line)) console.warn('The car lamps on the road shine in every direction');
+  chunk.lights_pars_begin = chunk.lights_pars_begin.replace(line, line + `
+      if (pointLight.decay > 1.7) {
+        vec3 way = normalize((vec4(-lVector, 0.0) * viewMatrix).xyz);
+        directLight.color *= smoothstep(0.02, 0.9, -way.z) * (0.4 + 0.6 * smoothstep(0.93, 1.0, -way.z)) * smoothstep(-0.75, -0.08, way.y) * (1.0 - 0.985 * smoothstep(0.0, 0.12, way.y));
+      }`);
 }
 const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
@@ -340,6 +353,10 @@ addEventListener('contextmenu', e => e.preventDefault());
 const keys = {};
 // V: body camera or plain view. Works everywhere, also in the car, in a talk and at the laptop.
 addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && laptop.signed) laptop.flipView(); }, true);
+// Alt is for running, so the browser must not open its menu on it, or take Alt+D and the like. Alt+Tab and Alt+F4 stay Windows' own.
+for (const kind of ['keydown', 'keyup']) addEventListener(kind, e => {
+  if (e.key === 'Alt' || e.altKey && document.pointerLockElement && !['Tab', 'F4'].includes(e.code)) e.preventDefault();
+}, true);
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.repeat) return;
@@ -444,7 +461,7 @@ function fit() {
 addEventListener('resize', fit);
 fit();
 
-// Where the game begins: at the desk in the precinct. For trying things out: ?start=car, ?start=flat (the lift of 4C).
+// Where the game begins: at the desk in the precinct. For trying things out: ?start=car, ?start=flat (the lift of 4C), ?start=road.
 const START = new URLSearchParams(location.search).get('start') || 'desk';
 const started = Date.now();
 const body = new THREE.Vector3(5.45, 0, 1.1);
@@ -498,7 +515,7 @@ function warm() {
     o.frustumCulled = false;
   });
   renderer.setRenderTarget(target);
-  home.eachLight(drawWorld);
+  home.allShadows(drawWorld);
   renderer.render(car.scene, car.eye);
   renderer.setRenderTarget(null);
   for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
@@ -539,7 +556,8 @@ renderer.setAnimationLoop(() => {
   car.always(dt);
   if (car.active) return inCar(dt);
   home.update(dt, time, body);
-  const speed = aiming ? 0.9 : keys.ShiftLeft || keys.ShiftRight ? 3.4 : 1.7;
+  const slow = keys.ShiftLeft || keys.ShiftRight, fast = keys.AltLeft || keys.AltRight;
+  const speed = aiming || slow ? 0.9 : fast ? 3.4 : 1.7;
   const forward = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
   const side = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   let moved = 0;

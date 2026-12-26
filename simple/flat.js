@@ -930,7 +930,7 @@ function buildFlat(scene) {
 
   // ---- Other places, far off to the side (motel.js, bar.js)
   const kit = { T, M, std, pbr, glowing, rnd, root, scene, wall, blocker, block, solid, walls, add, box, cushion, cyl, ball, lathe, plane, painted, drain, tiles, frame, makeDoor, shutDoor, windowAt };
-  const places = { motel: buildMotel(kit), bar: buildBar(kit), precinct: buildPrecinct(kit) };
+  const places = { motel: buildMotel(kit), bar: buildBar(kit), precinct: buildPrecinct(kit), road: buildRoad(kit) };
   const away = p => Object.values(places).find(q => Math.abs(p.x - q.X) < 50);          // the place this point belongs to, if it is not the building of 4C
 
   // ---- Lights that belong to the building. Their shadows are drawn only when something moves, one light a frame.
@@ -989,6 +989,11 @@ function buildFlat(scene) {
       l.visible = false;
       l.presence = 0;
       next.visible = true;
+      // It takes over the shadow map too, and draws its own shadows into it: a map for every lamp would fill the graphics memory.
+      next.shadow.map = l.shadow.map;
+      l.shadow.map = null;
+      next.shadow.needsUpdate = true;
+      next.dirty = false;
       burning[i] = next;
     });
     for (const l of burning) l.intensity = l.power4 * l.presence;
@@ -1079,7 +1084,7 @@ function buildFlat(scene) {
     }
     return made;
   }
-  const shootable = [...merge(root), ...merge(leaf), ...merge(bedLeaf), ...merge(bathLeaf), ...Object.values(homes).flatMap(h => merge(h.leaf)), ...merge(drapeCloth), ...closet.leaves.flatMap(merge), ...Object.values(places).flatMap(q => q.leaves).flatMap(merge), ...liftLeaves.flatMap(merge)];
+  const shootable = [...merge(root), ...merge(leaf), ...merge(bedLeaf), ...merge(bathLeaf), ...Object.values(homes).flatMap(h => merge(h.leaf)), ...merge(drapeCloth), ...closet.leaves.flatMap(merge), ...Object.values(places).flatMap(q => q.leaves).flatMap(merge), ...liftLeaves.flatMap(merge), ...Object.values(places).flatMap(q => q.hits || [])];
 
   // ---- Doors that move
   const hear = (name, options) => { if (sound && sound.play) sound.play(name, options); };
@@ -1197,7 +1202,7 @@ function buildFlat(scene) {
     const q = Object.assign(places[name], places[name].wire({ pointLight, swingDoor, things, look, hear }));
     lights.push(...q.lights);
     for (const l of q.lights) { l.visible = false; l.presence = 0; }
-    parts[q.parts[0]].push(q.rain);
+    parts[q.parts[0]].push(q.rain, ...(q.kept || []));     // kept: what a place has built outside the merged map
     for (const [part, o] of q.also || []) parts[part].push(o);
   }
 
@@ -1297,15 +1302,10 @@ function buildFlat(scene) {
     lightning() { bolt = 0.5; },
     redraw, switchLamp, lookedAt, desk: places.precinct.desk,
     get loaded() { return !loading; },                  // all pictures are in
-    // Calls draw with each group of lights in turn, to have all their shadows ready.
-    eachLight(draw) {
-      const was = lights.map(l => l.visible);
-      for (const group of [[tube, carLight, lamp], [street, yard, bedLamp], [bathLamp, visitor, tube], ...Object.values(places).flatMap(q => q.groups)]) {
-        for (const l of lights) l.visible = group.includes(l);
-        for (const l of group) l.shadow.needsUpdate = true;
-        draw();
-      }
-      lights.forEach((l, i) => { l.visible = was[i]; });
+    // Calls draw once with the three lamps that burn, every shadow drawn anew.
+    allShadows(draw) {
+      for (const l of burning) l.shadow.needsUpdate = true;
+      draw();
     },
     // Moves a standing body out of walls and furniture.
     push(p, radius) {
@@ -1323,6 +1323,8 @@ function buildFlat(scene) {
     get riding() { return lift.ride >= 0 && lift.ride < RIDE - 0.7; },
     // How far the ride pushes the officer down or up, in metres: heavier at the start, lighter at the stop.
     get sway() {
+      const far = away(body);
+      if (far) return far.ground ? far.ground(body) : 0;
       if (lift.ride < 0) return 0;
       const hit = (at, size) => { const t = lift.ride - at; return t > 0 ? size * Math.sin(Math.min(1, t / 0.9) * Math.PI) : 0; };
       return lift.way * (hit(0.05, -0.022) + hit(RIDE - 1.6, 0.02)) + (this.riding ? Math.sin(lift.ride * 13) * 0.0006 : 0);

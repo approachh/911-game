@@ -272,7 +272,6 @@ function buildMotel(kit) {
     function whereIs(p) { return p.z > -0.06 ? 'yard' : p.x < X - 1 ? 'office' : p.z < -5.16 ? 'bath6' : 'room6'; }
     return {
       doors, rain, lights: Object.values(L), moon: L.moon, whereIs,
-      groups: [[L.walk, L.neon, L.moon], [L.office, L.room, L.bath], [L.porch, L.neon, L.moon]],
       choose(p) {
         const room = L.room.on && L.room, open = d => d.open > 0;
         return {

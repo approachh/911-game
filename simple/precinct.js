@@ -405,7 +405,6 @@ function buildPrecinct(kit) {
       { at: () => new T.Vector3(Math.max(X - 1.9, Math.min(X + 2.3, body.x)), 1.3, 2.35), reach: 2.2, seen: () => spot(body) === 'street', text: () => 'Get in the car', use() { car.getIn(); } });
     return {
       doors, rain: rainOver(-12, 12, 0.6, 10, 800), lights: Object.values(L), moon: L.moon, whereIs: spot, also: [['room4', screen]],
-      groups: [[L.desk, L.top, L.side3, L.side4, L.hall], [L.door, L.lamp, L.moon]],
       choose: p => ({ street: [L.door, L.lamp, open(doors.main) && L.hall, L.moon], hall4: [L.hall, open(doors.own) && L.top, open(doors.main) && L.door, open(doors.own) && L.side4, L.moon], office4: [L.top, L.side4, p.x < X - 1.5 ? L.side3 : L.desk] })[spot(p)],
       see: p => ({ shell4: true, front4: spot(p) === 'street' || open(doors.main), hall4: spot(p) === 'hall4' || open(doors.main) || open(doors.own), room4: spot(p) === 'office4' || open(doors.own) }),
       brightness: p => ({ street: 0.42, hall4: 0.62, office4: p4() ? 0.15 : 0.6 })[spot(p)],
@@ -413,7 +412,7 @@ function buildPrecinct(kit) {
       dim() {
         const haze = scene.getObjectByName('ambient');
         if (!haze) return;
-        const goal = car.active || Math.abs(body.x - X) > 50 ? 0.014 : spot(body) === 'street' ? 0.05 : p4() ? 0.03 : 0.08;
+        const goal = car.active || Math.abs(body.x - X) > 50 ? (Math.abs(body.x - ROAD_X) < 50 ? NIGHT_ROAD.haze : 0.014) : spot(body) === 'street' ? 0.05 : p4() ? 0.03 : 0.08;
         if (Math.abs(haze.intensity - goal) > 0.0005) haze.intensity += (goal - haze.intensity) * 0.12;
       }
     };

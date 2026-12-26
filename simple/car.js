@@ -869,7 +869,7 @@ const car = (() => {
 
   const seat = new T.Vector3(), near4 = new T.Vector3(), look4 = new T.Quaternion(), seatLook = new T.Quaternion(), turn4 = new T.Euler(0, 0, 0, 'YXZ');
   return {
-    scene: street, eye, getIn, PLACES, listed,
+    scene: street, eye, getIn, PLACES, listed, tell,
     get to() { return to; },
     get from() { return from; },
     get spot() { return carOnMap; },                         // on the laptop's map

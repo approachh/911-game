@@ -9,7 +9,7 @@ The owner writes in Russian; talk to them in Russian. The game itself is in Engl
 ## Run
 - Open `simple/index.html` by double-clicking it. No server and no build step; three.js r128 comes from a CDN, so it needs the internet.
 - It must keep working from `file://`: no `fetch`, no ES modules. Textures, models and sounds are packed as base64 into the `*-data.js` files; only the music is played as plain files.
-- `?case=husband|brother|staged` fixes the story, which is otherwise picked at random. `?start=` picks the starting place (see `START` in `index.html`).
+- `?case=husband|brother|staged` fixes the story, which is otherwise picked at random. `?start=road`, `?start=car` and `?start=flat` begin elsewhere than at the desk.
 
 ## Working together
 - Pull before starting, make small commits, push when the owner asks. Avoid two people changing the same file at once.
@@ -30,6 +30,7 @@ The owner writes in Russian; talk to them in Russian. The game itself is in Engl
 - `talk.js`: conversations, examining things, notebook.
 - `flat.js`: the building and flat 4C, and the shared building pieces (`kit`). `places.js`: pieces shared by the other places.
 - `motel.js`, `bar.js`, `precinct.js`: places in the same scene, far apart at x = 100, 200, 300.
+- `road.js`: Route 9 in the woods, x = 600, the start of the planned Chapter 1, "Lost Contact". Only reachable with `?start=road` so far; no clues, talk or events yet. It alone has fog, a sky and a far view, set in its `dim()`. Its headlights are a point light with the decay `LOW_BEAM`, shaped into a low beam in `index.html`.
 - `car.js`: the patrol car, a scene of its own. `laptop.js`: the laptop, shown on the desk and in the car.
 - `people.js`: skeletons, poses, gaze, speech movement. `hands.js`: pistol and gloved hands. `items.js`: pistol or flashlight in hand. `shooting.js`: firing, reloading, hits.
 - `sounds.js`, `music.js`: sound and the four songs. Origins and licences: `sounds/SOURCES.md`.
@@ -46,6 +47,7 @@ The owner's computer has integrated Intel graphics.
 - Exactly three building point lights burn at once, chosen per place.
 - Static meshes are merged by material and map part. A mesh that moves or changes needs `userData.keep`.
 - Standard materials that differ only in colour are merged; a transparent one needs a roughness no other material has.
+- The three burning lamps share three shadow maps: a lamp gets one when it starts to burn. Do not give each lamp its own, they fill the graphics memory.
 - Shadows are not redrawn every frame: call `home.redraw()` after moving something that casts one.
 
 ## Not done yet

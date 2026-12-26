@@ -32,6 +32,7 @@ const music = (() => {
   // Which song belongs to this moment.
   function choose(s, dt) {
     const { opening, flat, notebook, lie } = TRACKS, inside = !['landing', 'car', 'yard', 'office', 'street', 'bar', 'hall4', 'office4'].includes(s.place);
+    if (s.place === 'road') return '';                       // only the night there
     if (!begun) { begun = true; start(opening); }
     if (inside) opening.left = true;                         // it does not come back
     if (s.lies > lies) start(lie);

@@ -200,7 +200,6 @@ function buildBar(kit) {
     const open = d => d.open > 0;
     return {
       doors, rain: rainOver(-12, 12, 0.6, 10, 800), lights: Object.values(L), moon: L.moon, whereIs: spot,
-      groups: [[L.neon, L.lamp, L.moon], [L.pool, L.counter, L.back]],
       choose: p => ({ street: [L.neon, L.lamp, open(doors.front) && L.pool, L.moon], bar: [L.counter, L.pool, open(doors.back) && L.back, L.neon], barback: [L.back, open(doors.back) && L.counter, open(doors.back) && L.pool, L.neon] })[spot(p)],
       see: p => ({ front: spot(p) !== 'barback' || open(doors.back), street: spot(p) === 'street' || open(doors.front), bar: spot(p) === 'bar' || open(doors.front) || open(doors.back), barback: spot(p) === 'barback' || open(doors.back) }),
       brightness: p => ({ street: 0.4, bar: 0.5, barback: 0.55 })[spot(p)],

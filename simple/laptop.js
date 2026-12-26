@@ -47,7 +47,7 @@ const laptop = (() => {
   let tab = 0, row = 0, target = '4C', sure = false, host = null, signed = false, printed = '';
   let zones = [], under = -1;
   const cursor = { x: W * 0.62, y: H * 0.5 }, screens = [];
-  const KEYS = [['W A S D', 'walk'], ['Shift', 'run'], ['Mouse', 'look around'], ['E', 'open, use, knock, talk'], ['N', 'notebook'], ['V', 'body camera or plain view'], ['Esc', 'let go of the mouse'],
+  const KEYS = [['W A S D', 'walk'], ['Shift / Alt', 'walk slowly / run'], ['Mouse', 'look around'], ['E', 'open, use, knock, talk'], ['N', 'notebook'], ['V', 'body camera or plain view'], ['Esc', 'let go of the mouse'],
     ['1', 'pistol: draw, put away'], ['2', 'flashlight: take, put away'], ['F', 'light on, off'], ['Q', 'pistol ready, pistol down'], ['Right mouse', 'aim'], ['Left mouse', 'fire'], ['R', 'reload']];
   const streets = [[0, 0.36, 1, 0.36], [0, 0.6, 1, 0.6], [0, 0.78, 1, 0.78], [0, 0.16, 1, 0.16], [0.2, 0, 0.2, 1], [0.42, 0, 0.42, 1], [0.6, 0, 0.6, 1], [0.74, 0, 0.74, 1], [0.86, 0, 0.86, 1]];
   const route = (a, b) => [a, [b[0], a[1]], b];
@@ -397,3 +397,4 @@ const desk = (() => {
 })();
 laptop.apply();
 if (START === 'desk') desk.begin();
+if (START === 'road') home.arriveAt('road');

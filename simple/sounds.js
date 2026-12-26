@@ -200,14 +200,14 @@ function createSound(ctx) {
   }
   let nextNoise = 12, lastNoise = '';
   function moveHouse(now) {
-    const inside = !['landing', 'car', 'yard', 'street'].includes(now.place);
+    const inside = !['landing', 'car', 'yard', 'street', 'road'].includes(now.place);
     const near = now.place === 'bath' ? 1 : inside && now.doors.bathroom ? 0.7 / (1 + now.bathDistance) : 0;     // not through a shut door
     if (drip) drip.gain.setTargetAtTime(HOUSE.drip * near, ctx.currentTime, 0.2);
     nextNoise -= now.dt;
     if (nextNoise > 0 || now.lift || now.place === 'car') return;
     nextNoise = HOUSE.pause[0] + Math.random() * (HOUSE.pause[1] - HOUSE.pause[0]);
     if (now.talking) return;
-    const outside = now.place === 'yard' || now.place === 'street';
+    const outside = now.place === 'yard' || now.place === 'street' || now.place === 'road';
     const kinds = outside ? ['thunder', 'quiet'] : ['creak', 'creak', 'thunder', 'above', ...(inside ? ['knock'] : [])].filter(k => k !== lastNoise);
     const kind = lastNoise = kinds[Math.floor(Math.random() * kinds.length)];
     if (kind === 'quiet') return;
@@ -267,9 +267,9 @@ function createSound(ctx) {
     liftHum.gain.setTargetAtTime(now.lift ? 0.2 : 0, ctx.currentTime, now.lift ? 0.25 : 0.12);
     const inCar = now.place === 'car';
     if (engine && changed('place')) {                          // rain drums on the roof of the car
-      rainWall.frequency.setTargetAtTime(inCar ? 2600 : /yard|street/.test(now.place) ? 5200 : 900, ctx.currentTime, 0.2);
+      rainWall.frequency.setTargetAtTime(inCar ? 2600 : /yard|street|road/.test(now.place) ? 5200 : 900, ctx.currentTime, 0.2);
       rainGain.gain.cancelScheduledValues(ctx.currentTime);
-      rainGain.gain.setTargetAtTime(inCar ? 0.42 : /yard|street/.test(now.place) ? 0.45 : 0.3, ctx.currentTime, 0.2);
+      rainGain.gain.setTargetAtTime(inCar ? 0.42 : /yard|street|road/.test(now.place) ? 0.45 : 0.3, ctx.currentTime, 0.2);
     }
     if (engine) {
       engineGain.gain.setTargetAtTime(inCar ? 0.1 + 0.2 * now.drive : 0, ctx.currentTime, 0.25);
